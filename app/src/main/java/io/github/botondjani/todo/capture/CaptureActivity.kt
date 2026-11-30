@@ -79,6 +79,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
                     onResult = { text ->
                         scope.launch {
                             val item = parse(text, currentCategories, LocalDateTime.now()).toItem()
+                                .copy(rawText = text, aiPending = true)
                                 .withReminder(null, Instant.now(), ZoneId.systemDefault())
                             state = CaptureState.Saved(item.copy(id = dao.insert(item)))
                         }

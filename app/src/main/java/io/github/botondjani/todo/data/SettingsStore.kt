@@ -7,6 +7,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.botondjani.todo.ai.DEFAULT_MODEL
+import io.github.botondjani.todo.ai.Secret
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.botondjani.todo.notify.NotifySettings
 import io.github.botondjani.todo.notify.QuietHours
@@ -24,6 +27,8 @@ private object Keys {
     val muteUntil = longPreferencesKey("mute_until") // local wall clock, epoch seconds as if UTC
     val lastMorning = longPreferencesKey("last_morning")
     val calendarId = longPreferencesKey("calendar_id")
+    val geminiKey = stringPreferencesKey("gemini_key") // encrypted, see Secret
+    val geminiModel = stringPreferencesKey("gemini_model")
     fun on(name: String) = booleanPreferencesKey("${name}_on")
     fun start(name: String) = intPreferencesKey("${name}_start") // minute of day
     fun end(name: String) = intPreferencesKey("${name}_end")
@@ -45,6 +50,19 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setCalendarId(id: Long) {
         context.dataStore.edit { it[Keys.calendarId] = id }
+    }
+
+    /** Gemini API key (decrypted), null if not set. */
+    val geminiKey: Flow<String?> = context.dataStore.data.map { prefs -> prefs[Keys.geminiKey]?.let(Secret::decrypt) }
+
+    suspend fun setGeminiKey(key: String?) {
+        context.dataStore.edit { if (key.isNullOrBlank()) it.remove(Keys.geminiKey) else it[Keys.geminiKey] = Secret.encrypt(key.trim()) }
+    }
+
+    val geminiModel: Flow<String> = context.dataStore.data.map { it[Keys.geminiModel] ?: DEFAULT_MODEL }
+
+    suspend fun setGeminiModel(model: String) {
+        context.dataStore.edit { if (model.isBlank()) it.remove(Keys.geminiModel) else it[Keys.geminiModel] = model.trim() }
     }
 }
 

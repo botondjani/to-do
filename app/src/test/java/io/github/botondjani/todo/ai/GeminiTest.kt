@@ -1,0 +1,83 @@
+package io.github.botondjani.todo.ai
+
+import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.Item
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+// Robolectric only for a real org.json.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class GeminiTest {
+    private val categories = listOf(Category(1, "Otthon", 0), Category(2, "Startupok", 0))
+    private val now = LocalDateTime.of(2026, 11, 30, 10, 0)
+
+    private fun response(json: String) = JSONObject()
+        .put("candidates", org.json.JSONArray().put(JSONObject().put("content", JSONObject().put("parts", org.json.JSONArray().put(JSONObject().put("text", json))))))
+        .toString()
+
+    @Test fun promptHasContext() {
+        val p = prompt(Item(title = "x", rawText = "holnap rendrakás"), categories, now)
+        assertTrue(p.contains("Otthon, Startupok") && p.contains("holnap rendrakás") && p.contains("2026-11-30 (hétfő)"))
+    }
+
+    @Test fun requestAsksForJson() {
+        val config = JSONObject(requestBody("hi")).getJSONObject("generationConfig")
+        assertEquals("application/json", config.getString("responseMimeType"))
+        assertTrue(config.getJSONObject("responseSchema").getJSONObject("properties").has("scheduled_at"))
+    }
+
+    @Test fun parsesAnswer() {
+        val r = parseResponse(response("""{"title":"Rendrakás","category":"Otthon","priority":null,"deadline_date":"2026-12-01","deadline_time":null,"scheduled_at":null}"""))
+        assertEquals("Otthon", r.category)
+        assertEquals(LocalDate.of(2026, 12, 1), r.deadlineDate)
+        assertNull(r.priority)
+        assertNull(r.scheduledAt)
+    }
+
+    @Test fun clearCategoryIsApplied() {
+        val r = AiResult("Rendrakás", "otthon", null, null, null, null)
+        val out = applyResult(Item(title = "Rendrakás", aiPending = true), r, categories)
+        assertEquals(1L, out.categoryId)
+        assertFalse(out.aiPending)
+    }
+
+    @Test fun unsureOrUnknownStaysInInbox() {
+        val unsure = applyResult(Item(title = "x", aiPending = true), AiResult("x", null, null, null, null, null), categories)
+        val unknown = applyResult(Item(title = "x", aiPending = true), AiResult("x", "Munka", null, null, null, null), categories)
+        assertNull(unsure.categoryId)
+        assertNull(unknown.categoryId)
+        assertFalse(unsure.aiPending)
+    }
+
+    @Test fun neverOverridesWhatIsSet() {
+        val item = Item(title = "x", categoryId = 2, deadlineDate = LocalDate.of(2026, 12, 4), priority = 5, rawText = "...", aiPending = true)
+        val r = AiResult("y", "Otthon", 1, LocalDate.of(2026, 12, 1), null, LocalDateTime.of(2026, 12, 1, 17, 0))
+        val out = applyResult(item, r, categories)
+        assertEquals(item.copy(aiPending = false), out)
+    }
+
+    @Test fun spokenItemGetsWhatRulesMissed() {
+        val item = Item(title = "Fogorvos", rawText = "fogorvos holnap délután ötkor", aiPending = true)
+        val r = AiResult("Fogorvos", null, 4, null, null, LocalDateTime.of(2026, 12, 1, 17, 0))
+        val out = applyResult(item, r, categories)
+        assertEquals(LocalDateTime.of(2026, 12, 1, 17, 0), out.scheduledAt)
+        assertEquals(4, out.priority)
+    }
+
+    @Test fun typedItemOnlyGetsCategory() {
+        val r = AiResult("x", "Otthon", 5, LocalDate.of(2026, 12, 1), LocalTime.NOON, null)
+        val out = applyResult(Item(title = "Mosogatás", aiPending = true), r, categories)
+        assertEquals(Item(title = "Mosogatás", categoryId = 1).copy(createdAt = out.createdAt), out)
+    }
+}

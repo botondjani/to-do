@@ -26,6 +26,12 @@ interface AppDao {
     @Query("SELECT * FROM items WHERE type = 'TODO' AND status = 'OPEN'")
     suspend fun openTodosNow(): List<Item>
 
+    @Query("SELECT * FROM items WHERE aiPending = 1")
+    suspend fun aiPendingItems(): List<Item>
+
+    @Query("SELECT COUNT(*) FROM items WHERE aiPending = 1")
+    fun aiPendingCount(): Flow<Int>
+
     @Query("SELECT * FROM items WHERE id = :id")
     suspend fun item(id: Long): Item?
 
@@ -148,8 +154,8 @@ class Converters {
 
 @Database(
     entities = [Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    version = 5,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

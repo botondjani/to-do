@@ -42,4 +42,8 @@ data class Item(
     val scheduledAt: LocalDateTime? = null,
     val durationMinutes: Int? = null,
     val calendarEventId: Long? = null,
+    /** Waiting for Gemini (structuring and/or categorizing); runs when online with a key. */
+    @ColumnInfo(defaultValue = "0") val aiPending: Boolean = false,
+    /** What was said, for Gemini to structure. Null for typed items. */
+    val rawText: String? = null,
 )

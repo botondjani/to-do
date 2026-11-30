@@ -28,7 +28,9 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             if ! printf %s "$KEYSTORE_BASE64" | tr -d "[:space:]" | base64 -d > "$RUNNER_TEMP/release.jks" 2>/dev/null; then
-              echo "::error::KEYSTORE_BASE64 is not valid base64. Paste the whole content of todo-release.jks.base64.txt (it starts with MII), without the name or quotes."
+              v=$(printf %s "$KEYSTORE_BASE64" | tr -d "[:space:]")
+              case "$v" in MII*) head=yes ;; *) head=no ;; esac
+              echo "::error::KEYSTORE_BASE64 is not valid base64 (length ${#v}, expected 5616; starts with MII: $head). Paste the whole content of todo-release.jks.base64.txt, without the name or quotes."
               exit 1
             fi
             echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"

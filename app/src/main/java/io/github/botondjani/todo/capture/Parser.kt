@@ -29,7 +29,7 @@ data class Parsed(
             priority = priority ?: 3,
             deadlineDate = date.takeIf { todo && !appointment },
             deadlineTime = time.takeIf { todo && !appointment && date != null },
-            scheduledAt = if (appointment) date!!.atTime(time) else null,
+            scheduledAt = if (appointment) date.atTime(time) else null,
         )
     }
 }

@@ -171,7 +171,9 @@ fun ItemEditor(
                         } else {
                             trimmed
                         }
-                        onSave(clean.withReminder(initial.takeIf { it.id != 0L }, Instant.now(), ZoneId.systemDefault()))
+                        // New items without a category go to Gemini for sorting (stay in the inbox if unclear).
+                        val sorted = if (initial.id == 0L && clean.categoryId == null) clean.copy(aiPending = true) else clean
+                        onSave(sorted.withReminder(initial.takeIf { it.id != 0L }, Instant.now(), ZoneId.systemDefault()))
                     },
                     enabled = item.title.isNotBlank(),
                 ) { Text("Mentés") }

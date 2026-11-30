@@ -14,6 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -84,6 +87,8 @@ fun SettingsScreen() {
         }
 
         CalendarSection()
+
+        GeminiSection()
 
         Section("Csendes órák")
         QuietRow("Éjjel", s.night) { q -> update { it.copy(night = q) } }
@@ -172,6 +177,47 @@ private fun CalendarSection() {
                 onClick = { app.scope.launch { app.settings.setCalendarId(calendar.id) } },
                 label = { Text(calendar.name) },
             )
+        }
+    }
+}
+
+@Composable
+private fun GeminiSection() {
+    val context = LocalContext.current
+    val app = context.applicationContext as App
+    val key by remember { app.settings.geminiKey }.collectAsStateWithLifecycle(null)
+    val model by remember { app.settings.geminiModel }.collectAsStateWithLifecycle("")
+    val pending by remember { app.db.dao().aiPendingCount() }.collectAsStateWithLifecycle(0)
+    val keyInput = rememberTextFieldState()
+    var modelInput by remember(model) { mutableStateOf(model) }
+
+    Section("Gemini (opcionális)")
+    Text(
+        when {
+            key == null -> "Nincs kulcs. Minden működik nélküle is, csak a besorolás és a hangos értelmezés egyszerűbb."
+            pending > 0 -> "Kulcs megadva. Feldolgozásra vár: $pending (net kell hozzá)."
+            else -> "Kulcs megadva. Minden fel van dolgozva."
+        },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (key == null) {
+        OutlinedSecureTextField(state = keyInput, label = { Text("API-kulcs") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { app.scope.launch { app.settings.setGeminiKey(keyInput.text.toString()) } }, enabled = keyInput.text.isNotBlank()) {
+            Text("Kulcs mentése")
+        }
+    } else {
+        TextButton(onClick = { app.scope.launch { app.settings.setGeminiKey(null) } }) { Text("Kulcs törlése") }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = modelInput,
+            onValueChange = { modelInput = it },
+            label = { Text("Modell") },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { app.scope.launch { app.settings.setGeminiModel(modelInput) } }, enabled = modelInput != model) {
+            Text("Mentés")
         }
     }
 }

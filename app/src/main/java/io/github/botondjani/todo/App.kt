@@ -2,6 +2,7 @@ package io.github.botondjani.todo
 
 import android.app.Application
 import androidx.room.Room
+import io.github.botondjani.todo.ai.AiWorker
 import io.github.botondjani.todo.calendar.CalendarSync
 import io.github.botondjani.todo.data.AppDatabase
 import io.github.botondjani.todo.data.Item
@@ -26,6 +27,11 @@ class App : Application() {
         // Any change to todos or notification settings re-arms the alarm.
         scope.launch {
             combine(db.dao().openTodos(), settings.notify) { _, _ -> }.collect { Reminders.schedule(this@App) }
+        }
+        // Pending AI work runs once there is a key (WorkManager waits for the network).
+        scope.launch {
+            combine(db.dao().aiPendingCount(), settings.geminiKey, settings.geminiModel) { count, key, _ -> count > 0 && key != null }
+                .collect { if (it) AiWorker.enqueue(this@App) }
         }
         // Appointments follow the todos into the calendar (also when the calendar choice changes).
         scope.launch {
