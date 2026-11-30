@@ -52,9 +52,24 @@ class GeminiTest {
         assertNull(pickModel("""{"models":[]}"""))
     }
 
+    @Test fun triesTheNextModelOnlyWhenOneIsMissing() {
+        val tried = mutableListOf<String>()
+        val (model, answer) = firstAvailable(listOf("a", "b", "c")) { m ->
+            tried += m
+            if (m == "a") throw AiRejected(404, "nincs") else "ok:$m"
+        }
+        assertEquals("b" to "ok:b", model to answer)
+        assertEquals(listOf("a", "b"), tried)
+        // A blocked or bad key is not "missing": no point trying others.
+        val error = runCatching { firstAvailable(listOf("a", "b")) { throw AiRejected(403, "blocked") } }.exceptionOrNull()
+        assertEquals(403, (error as AiRejected).code)
+    }
+
     @Test fun errorsAreReadable() {
         assertEquals("Gemini-hiba (404): models/x is not found", geminiErrorText(AiRejected(404, "models/x is not found")))
         assertTrue(geminiErrorText(java.io.IOException("timeout")).startsWith("Nem értem el a Geminit: timeout"))
+        val blocked = AiRejected(403, "Requests to this API generativelanguage.googleapis.com method ...GenerateContent are blocked.")
+        assertTrue(geminiErrorText(blocked).startsWith("A kulcs nincs engedélyezve a Gemini API-hoz"))
     }
 
     @Test fun parsesAnswer() {

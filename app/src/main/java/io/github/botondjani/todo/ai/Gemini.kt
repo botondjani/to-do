@@ -18,8 +18,8 @@ import java.util.Locale
 /** Blank: pick the newest stable Flash-Lite automatically. Overridable in settings. */
 const val DEFAULT_MODEL = ""
 
-/** If the model list can't be read. */
-private const val FALLBACK_MODEL = "gemini-2.5-flash-lite"
+/** Tried in order when the model list can't be read (keys are often restricted to generateContent). */
+val CANDIDATE_MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite")
 
 data class AiResult(
     val title: String?,
@@ -34,9 +34,14 @@ data class AiResult(
 class AiRejected(val code: Int, message: String) : Exception(message)
 
 /** What to show the user when a Gemini call fails. */
-fun geminiErrorText(e: Throwable): String = when (e) {
-    is AiRejected -> "Gemini-hiba (${e.code}): ${e.message.orEmpty().take(160)}"
-    is IOException -> "Nem értem el a Geminit: ${e.message.orEmpty().take(120)}. Van net?"
+fun geminiErrorText(e: Throwable): String = when {
+    e is AiRejected && e.code == 403 && e.message.orEmpty().contains("blocked") ->
+        "A kulcs nincs engedélyezve a Gemini API-hoz (403). Készíts új kulcsot az AI Studióban (aistudio.google.com/apikey), " +
+            "vagy a Google Cloud konzolban a kulcs API-korlátozásaihoz add hozzá a Generative Language API-t."
+    e is AiRejected && (e.code == 400 || e.code == 401) && e.message.orEmpty().contains("API key", ignoreCase = true) ->
+        "Érvénytelen kulcs (${e.code}). Másold be újra a Beállításokban."
+    e is AiRejected -> "Gemini-hiba (${e.code}): ${e.message.orEmpty().take(160)}"
+    e is IOException -> "Nem értem el a Geminit: ${e.message.orEmpty().take(120)}. Van net?"
     else -> "A Gemini válasza nem volt értelmezhető."
 }
 
@@ -150,12 +155,10 @@ fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String):
     return json.optString("transcript").trim() to parseResult(json)
 }
 
-/** "Kulcs kipróbálása": null if the key and model work, else a short reason. */
 /** "Kulcs kipróbálása": Result with the model name on success, or a readable reason. Tests structured output too. */
 fun testKey(key: String, model: String): Result<String> = runCatching {
-    val used = modelFor(key, model)
-    parseResponse(post(key, used, requestBody("Teszt: \"holnap rendrakás\"")))
-    used
+    parseResponse(post(key, model, requestBody("Teszt: \"holnap rendrakás\"")))
+    model.ifBlank { resolvedModel.orEmpty() }
 }.recoverCatching { throw Exception(geminiErrorText(it)) }
 
 // Steps for a big goal (only on the user's request)
@@ -206,23 +209,41 @@ fun pickModel(listModelsBody: String): String? {
 
 private var resolvedModel: String? = null
 
-/** The configured model, or (blank) the newest stable Flash-Lite this key can use. Blocking. */
-fun modelFor(key: String, configured: String): String {
-    if (configured.isNotBlank()) return configured
-    resolvedModel?.let { return it }
-    val body = request(key, URL("$API/models?pageSize=1000"), null)
-    return (pickModel(body) ?: FALLBACK_MODEL).also { resolvedModel = it }
+/** Models to try: the configured one, else the one that worked last, else the newest from the list (if the key may list), then known ids. */
+private fun modelsToTry(key: String, configured: String): List<String> {
+    if (configured.isNotBlank()) return listOf(configured)
+    resolvedModel?.let { return listOf(it) }
+    val listed = runCatching { pickModel(request(key, URL("$API/models?pageSize=1000"), null)) }.getOrNull()
+    return (listOfNotNull(listed) + CANDIDATE_MODELS).distinct()
+}
+
+/** First model that exists for this key; a 404 just means "try the next one". */
+fun <T> firstAvailable(models: List<String>, call: (String) -> T): Pair<String, T> {
+    var notFound: AiRejected? = null
+    for (model in models) {
+        try {
+            return model to call(model)
+        } catch (e: AiRejected) {
+            if (e.code != 404) throw e
+            notFound = e
+        }
+    }
+    throw notFound ?: AiRejected(404, "Nincs elérhető Flash-Lite modell.")
 }
 
 /** Blocking HTTP call; run off the main thread. If a model refuses the schema, ask for plain JSON (the prompts list the fields). */
-private fun post(key: String, model: String, body: String): String {
-    val url = URL("$API/models/${modelFor(key, model)}:generateContent")
-    return try {
-        request(key, url, body)
-    } catch (e: AiRejected) {
-        if (e.code != 400 || !body.contains("responseJsonSchema")) throw e
-        request(key, url, JSONObject(body).apply { optJSONObject("generationConfig")?.remove("responseJsonSchema") }.toString())
+private fun post(key: String, configured: String, body: String): String {
+    val (model, answer) = firstAvailable(modelsToTry(key, configured)) { model ->
+        val url = URL("$API/models/$model:generateContent")
+        try {
+            request(key, url, body)
+        } catch (e: AiRejected) {
+            if (e.code != 400 || !body.contains("responseJsonSchema")) throw e
+            request(key, url, JSONObject(body).apply { optJSONObject("generationConfig")?.remove("responseJsonSchema") }.toString())
+        }
     }
+    if (configured.isBlank()) resolvedModel = model
+    return answer
 }
 
 private fun request(key: String, url: URL, body: String?): String {
