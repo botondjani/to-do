@@ -21,7 +21,7 @@ data class Category(
     val icon: String = "",
 )
 
-@Entity(tableName = "items", indices = [Index("categoryId")])
+@Entity(tableName = "items", indices = [Index("categoryId"), Index("goalId")])
 data class Item(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val type: ItemType = ItemType.TODO,
@@ -46,4 +46,7 @@ data class Item(
     @ColumnInfo(defaultValue = "0") val aiPending: Boolean = false,
     /** What was said, for Gemini to structure. Null for typed items. */
     val rawText: String? = null,
+    /** Linked big goal (and optionally one of its milestones). */
+    val goalId: Long? = null,
+    val milestoneId: Long? = null,
 )

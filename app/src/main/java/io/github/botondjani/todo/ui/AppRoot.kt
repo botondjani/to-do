@@ -48,7 +48,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
 import io.github.botondjani.todo.data.AppDao
 import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.ai.stepsPrompt
+import io.github.botondjani.todo.ai.suggestSteps
+import io.github.botondjani.todo.data.Goal
 import io.github.botondjani.todo.data.Habit
+import io.github.botondjani.todo.data.Milestone
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.streak
 import java.time.LocalDate
@@ -66,6 +74,8 @@ enum class Screen(val title: String) {
     ALL("Összes"),
     INBOX("Beérkezett"),
     HABITS("Szokások"),
+    GOALS("Célok"),
+    TROPHIES("Trófeafal"),
     IDEAS("Ötletek"),
     CATEGORIES("Kategóriák"),
     SETTINGS("Beállítások"),
@@ -92,6 +102,10 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
     val logs by remember { dao.habitLogs() }.collectAsStateWithLifecycle(emptyList())
     val running by remember { dao.runningSession() }.collectAsStateWithLifecycle(null)
     val itemTimes by remember { dao.itemTimes() }.collectAsStateWithLifecycle(emptyList())
+    val goals by remember { dao.openGoals() }.collectAsStateWithLifecycle(null)
+    val milestones by remember { dao.milestones() }.collectAsStateWithLifecycle(emptyList())
+    val goalItems by remember { dao.goalItems() }.collectAsStateWithLifecycle(emptyList())
+    val achievements by remember { dao.achievements() }.collectAsStateWithLifecycle(null)
     val habitDone = remember(logs) { logs.groupBy { it.habitId }.mapValues { (_, l) -> l.map { it.date }.toSet() } }
 
     var screen by rememberSaveable { mutableStateOf(Screen.TODAY) }
@@ -99,6 +113,12 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
     var editing by remember { mutableStateOf<Item?>(null) }
     var editingCategory by remember { mutableStateOf<Category?>(null) }
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
+    var openGoalId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val openGoal = goals?.firstOrNull { it.id == openGoalId }.takeIf { screen == Screen.GOALS }
+    var editingGoal by remember { mutableStateOf<Goal?>(null) }
+    var editingMilestone by remember { mutableStateOf<Milestone?>(null) }
+    var steps by remember { mutableStateOf(emptyList<String>()) }
+    var stepsLoading by remember { mutableStateOf(false) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -144,6 +164,28 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
         write { if (stop) stopTimer(Instant.now(), LocalDate.now()) else startTimer(itemId, habitId, Instant.now(), LocalDate.now()) }
     }
 
+    fun message(text: String) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(text, duration = SnackbarDuration.Short)
+        }
+    }
+
+    /** "Javasolj lépéseket": only on request, needs a key and the network. */
+    fun suggestStepsFor(goal: Goal) {
+        scope.launch {
+            val key = app.settings.geminiKey.first() ?: return@launch message("Ehhez Gemini-kulcs kell (Beállítások).")
+            stepsLoading = true
+            val existing = milestones.filter { it.goalId == goal.id }.map { it.title }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    suggestSteps(key, app.settings.geminiModel.first(), stepsPrompt(goal.title, goal.targetDate, existing, LocalDate.now()))
+                }
+            }.onSuccess { steps = it.filter { step -> step !in existing } }.onFailure { message("Most nem sikerült. Van net?") }
+            stepsLoading = false
+        }
+    }
+
     fun newItem(): Item = when (screen) {
         Screen.TODAY -> Item(deadlineDate = now.toLocalDate())
         Screen.ALL -> Item(categoryId = filter)
@@ -159,6 +201,10 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
     }
 
     BackHandler(screen != Screen.TODAY) { screen = Screen.TODAY }
+    BackHandler(openGoal != null) {
+        openGoalId = null
+        steps = emptyList()
+    }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -190,10 +236,17 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
             topBar = {
                 Column {
                     TopAppBar(
-                        title = { Text(screen.title) },
+                        title = { Text(openGoal?.title ?: screen.title) },
                         navigationIcon = {
-                            IconButton(onClick = { scope.launch { drawer.open() } }) {
-                                Icon(Icons.Default.Menu, contentDescription = "Menü")
+                            if (openGoal != null) {
+                                IconButton(onClick = {
+                                    openGoalId = null
+                                    steps = emptyList()
+                                }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza") }
+                            } else {
+                                IconButton(onClick = { scope.launch { drawer.open() } }) {
+                                    Icon(Icons.Default.Menu, contentDescription = "Menü")
+                                }
                             }
                         },
                     )
@@ -215,7 +268,7 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                         FloatingActionButton(onClick = { editingHabit = Habit() }) {
                             Icon(Icons.Default.Add, contentDescription = "Új szokás")
                         }
-                    } else if (screen != Screen.SETTINGS) {
+                    } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES)) {
                         SmallFloatingActionButton(onClick = { editing = newItem() }) {
                             Icon(Icons.Default.Add, contentDescription = "Új elem")
                         }
@@ -264,6 +317,40 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                         onToggle = ::toggleHabit,
                         onTimer = { timer(null, it.id) },
                     )
+                    Screen.GOALS -> if (openGoal == null) {
+                        GoalList(goals, milestones, goalItems, onOpen = { openGoalId = it.id }, onNew = { editingGoal = Goal() })
+                    } else {
+                        val goal = openGoal
+                        GoalDetail(
+                            goal = goal,
+                            milestones = milestones.filter { it.goalId == goal.id },
+                            items = goalItems.filter { it.goalId == goal.id }.sortedBy { it.status },
+                            categories = categories,
+                            now = now,
+                            steps = steps,
+                            stepsLoading = stepsLoading,
+                            onEditGoal = { editingGoal = goal },
+                            onNewMilestone = { editingMilestone = Milestone(goalId = goal.id) },
+                            onEditMilestone = { editingMilestone = it },
+                            onToggleMilestone = { m -> write { upsert(m.copy(completedAt = if (m.completedAt == null) Instant.now() else null)) } },
+                            onNewItem = { m -> editing = Item(goalId = goal.id, milestoneId = m?.id) },
+                            onEditItem = { editing = it },
+                            onDoneItem = ::complete,
+                            onSuggest = { suggestStepsFor(goal) },
+                            onAcceptStep = { step ->
+                                write { upsert(Milestone(goalId = goal.id, title = step)) }
+                                steps = steps - step
+                            },
+                            onDismissStep = { steps = steps - it },
+                            onComplete = {
+                                write { completeGoal(goal, Instant.now(), LocalDate.now()) }
+                                openGoalId = null
+                                steps = emptyList()
+                                message("Gratulálok! Felkerült a Trófeafalra.")
+                            },
+                        )
+                    }
+                    Screen.TROPHIES -> TrophyWall(achievements)
                     Screen.IDEAS -> list(ideas, "Még nincs ötlet. Majd jön.", false)
                     Screen.CATEGORIES -> CategoryList(categories) { editingCategory = it }
                     Screen.SETTINGS -> SettingsScreen()
@@ -317,6 +404,49 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                 null
             },
             onDismiss = { editingHabit = null },
+        )
+    }
+
+    editingGoal?.let { goal ->
+        TitleDateEditor(
+            label = "Mi a nagy cél?",
+            initialTitle = goal.title,
+            initialDate = goal.targetDate,
+            onSave = { title, date ->
+                write { upsert(goal.copy(title = title, targetDate = date)) }
+                editingGoal = null
+            },
+            onDelete = if (goal.id != 0L) {
+                {
+                    write { delete(goal) }
+                    editingGoal = null
+                    openGoalId = null
+                }
+            } else {
+                null
+            },
+            onDismiss = { editingGoal = null },
+        )
+    }
+
+    editingMilestone?.let { milestone ->
+        TitleDateEditor(
+            label = "Mérföldkő",
+            initialTitle = milestone.title,
+            initialDate = milestone.targetDate,
+            onSave = { title, date ->
+                write { upsert(milestone.copy(title = title, targetDate = date)) }
+                editingMilestone = null
+            },
+            onDelete = if (milestone.id != 0L) {
+                {
+                    write { delete(milestone) }
+                    editingMilestone = null
+                }
+            } else {
+                null
+            },
+            onDismiss = { editingMilestone = null },
         )
     }
 

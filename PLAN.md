@@ -4,14 +4,14 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 
 | # | Fázis | Tartalom | Kész, ha | Állapot |
 |---|---|---|---|---|
-| 0 | Alap | Projekt, Compose M3 téma, üres Ma nézet, CI → aláírt APK → Pages | Az APK települ a Pages oldalról, megjelenik az üres Ma nézet | kész – telefonon ellenőrizendő |
+| 0 | Alap | Projekt, Compose M3 téma, üres Ma nézet, CI → aláírt APK → Pages | Az APK települ a Pages oldalról, megjelenik az üres Ma nézet | kész (aláírt APK a Pages oldalon) |
 | 1 | Teendők | Room (Category, Item), teendők és ötletek létrehozása/szerkesztése, kategóriák, Beérkezett, Összes (szűrés), Ötletek, szöveges bevitel, megjelenített prioritás, kész-animáció | Prioritásszámítás unit tesztelve; 20 teendő felvihető, szerkeszthető | kész – telefonon ellenőrizendő |
 | 2 | Hang offline | **Először teszt: magyar offline beszédfelismerés a telefonon.** Beszédfelismerés, szabályalapú értelmező, gyorskártya, lebegő mikrofon, widget, gyorsbeállítás-csempe | Zárolt képernyőről 2 mozdulat a mentésig; az értelmező ≥ 90% egy 50 mondatos magyar tesztkészleten | értelmező 50/50 ✓; hang, widget, csempe telefonon ellenőrizendő |
 | 3 | Értesítések | AlarmManager emlékeztetők, Kész/Később/Holnap, 3. halasztás utáni kérdés, némítás, csendes órák | Újraindítás után is megmaradnak; csendes órákban nem szól | kész, tesztelve (ütemezés, gombok, némítás); telefonon ellenőrizendő |
 | 4 | Gemini | API-kulcs (titkosítva), AI-sor, szövegből strukturált elem, automatikus kategorizálás bizonytalansági küszöbbel | Repülő módban rögzített elem net után besorolódik; kulcs nélkül minden működik | kész, tesztelve (prompt, válasz, alkalmazás); éles hívás kulccsal telefonon ellenőrizendő |
 | 5 | Naptár + Ma | CalendarContract írás/olvasás, szabad idősávok, „Ma jól megcsinálható” (max. 3) | Offline rögzített időpont is megjelenik a Google Naptárban | kész, javaslat-logika tesztelve; naptárírás telefonon ellenőrizendő |
 | 6 | Szokások + időmérő | Habit, HabitLog, gyakoriságok, heti haladás, streak, TimeSession | Streak és heti haladás (pl. 2/3) nap- és hétváltáskor is helyes | kész, tesztelve (streak, heti haladás, időmérő); telefonon ellenőrizendő |
-| 7 | Célok | Goal → Milestone → Item, „Javasolj lépéseket” egyenkénti elfogadással, Trófeafal | Teljesített cél dátummal a Trófeafalon | |
+| 7 | Célok | Goal → Milestone → Item, „Javasolj lépéseket” egyenkénti elfogadással, Trófeafal | Teljesített cél dátummal a Trófeafalon | kész, tesztelve (haladás, teljesítés → trófea, törlés); telefonon ellenőrizendő |
 | 8 | Heti összegzés | Ütemezett értesítés, végigvezetett review, rekord, AI-összefoglaló, lista megosztása képként | Egy teljes review végigvihető, a kép megosztható | |
 | 9 | Helyszín | Mentett helyek (Place), geofence, háttérbeli helyhozzáférés | A „boltnál” emlékeztető megérkezéskor szól | |
 | 10 | Mentés | JSON export és import | Export → adatok törlése → import után minden adat visszajön | |
@@ -39,5 +39,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Lista:** kompakt sorok, pipa jobb oldalon, prioritás a második sorban.
 - **Rögzítés:** mikrofon gomb (nagy) + szöveges „+” (kicsi) a Ma/Összes/Beérkezett/Ötletek nézeten; a hangrögzítés külön, zárolt képernyőn is megjelenő ablak.
 - **Navigáció:** oldalsó menü (a 10 nézet nem fér el alsó sávon).
+- **Nagy célok:** cél → mérföldkövek → teendők, kézzel. „Javasolj lépéseket” csak gombnyomásra, közvetlen hívás töltésjelzővel (kivétel a sor-szabály alól, mert a felhasználó vár rá); a javaslatok egyenként mérföldkőként vehetők fel. A cél teljesítése a felhasználó döntése, nem automatikus. Cél törlésekor a teendők megmaradnak, leválasztva.
+- **Gemini-kulcs:** a beállításokban marad (nem kerül az APK-ba, mert az nyilvános); az azonos aláírás miatt frissítéskor megmarad.
 - **Modell:** `gemini-flash-lite-latest` alias, a beállításokban felülírható.
 - **Gemini:** a kulcs Android Keystore-ral titkosítva. Hangos rögzítéskor az elem azonnal ment (szabályok), a nyers szöveg Gemini-sorba kerül; kategória nélküli új elem is. A Gemini csak kitölt, nem ír felül: kategóriát csak létezőre és csak ha biztos, hangos elemnél a hiányzó határidőt/időpontot/prioritást. Net nélkül a sor vár (WorkManager), kulcs nélkül nem fut.

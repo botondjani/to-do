@@ -45,6 +45,12 @@ class GeminiTest {
         assertNull(r.scheduledAt)
     }
 
+    @Test fun stepsPromptAndAnswer() {
+        val p = stepsPrompt("Balatonman 2027", LocalDate.of(2027, 7, 1), listOf("Úszóbérlet"), LocalDate.of(2026, 11, 30))
+        assertTrue(p.contains("Balatonman 2027") && p.contains("Úszóbérlet") && p.contains("2027-07-01"))
+        assertEquals(listOf("Edzésterv", "Bringa szerviz"), parseSteps(response("""{"steps":["Edzésterv"," Bringa szerviz",""]}""")))
+    }
+
     @Test fun clearCategoryIsApplied() {
         val r = AiResult("Rendrakás", "otthon", null, null, null, null)
         val out = applyResult(Item(title = "Rendrakás", aiPending = true), r, categories)

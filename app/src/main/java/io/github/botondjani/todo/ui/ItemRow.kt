@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.wrapContentSize
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.ItemStatus
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.displayedPriority
 import io.github.botondjani.todo.data.isOverdue
@@ -95,7 +96,7 @@ fun ItemRow(
     modifier: Modifier = Modifier,
     hint: String? = null,
 ) {
-    var done by remember(item.id) { mutableStateOf(false) }
+    var done by remember(item.id, item.status) { mutableStateOf(item.status == ItemStatus.DONE) }
     val alpha by animateFloatAsState(if (done) 0.4f else 1f, tween(200), label = "done")
     val haptic = LocalHapticFeedback.current
     Row(

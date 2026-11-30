@@ -63,16 +63,18 @@ private val schema = JSONObject()
     )
     .put("required", JSONArray().put("title"))
 
-fun requestBody(prompt: String): String = JSONObject()
+fun requestBody(prompt: String, responseSchema: JSONObject = schema): String = JSONObject()
     .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
-    .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseSchema", schema))
+    .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseSchema", responseSchema))
     .toString()
 
-/** Parses a generateContent response. */
+/** The JSON text Gemini answered with. */
+private fun answerText(body: String): String = JSONObject(body).getJSONArray("candidates").getJSONObject(0)
+    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+
+/** Parses a generateContent response for an item. */
 fun parseResponse(body: String): AiResult {
-    val text = JSONObject(body).getJSONArray("candidates").getJSONObject(0)
-        .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-    val json = JSONObject(text)
+    val json = JSONObject(answerText(body))
     fun str(name: String) = json.optString(name).takeIf { json.has(name) && !json.isNull(name) && it.isNotBlank() }
     return AiResult(
         title = str("title"),
@@ -106,8 +108,31 @@ fun applyResult(item: Item, result: AiResult, categories: List<Category>): Item 
     return out
 }
 
+fun callGemini(key: String, model: String, prompt: String): AiResult = parseResponse(post(key, model, requestBody(prompt)))
+
+// Steps for a big goal (only on the user's request)
+
+private val stepsSchema = JSONObject()
+    .put("type", "OBJECT")
+    .put("properties", JSONObject().put("steps", JSONObject().put("type", "ARRAY").put("items", JSONObject().put("type", "STRING"))))
+    .put("required", JSONArray().put("steps"))
+
+fun stepsPrompt(goal: String, targetDate: LocalDate?, existing: List<String>, today: LocalDate): String = """
+    Nagy cél: "$goal"${targetDate?.let { ", céldátum: $it" } ?: ""}. Ma: $today.
+    Meglévő mérföldkövek: ${existing.joinToString("; ").ifEmpty { "(nincs)" }}
+    Javasolj 3–5 konkrét, ellenőrizhető mérföldkövet, ami még nincs a listán, időrendben.
+    Mindegyik rövid, magyar, tegező, legfeljebb 8 szó.
+""".trimIndent()
+
+fun parseSteps(body: String): List<String> {
+    val steps = JSONObject(answerText(body)).getJSONArray("steps")
+    return (0 until steps.length()).map { steps.getString(it).trim() }.filter { it.isNotEmpty() }
+}
+
+fun suggestSteps(key: String, model: String, prompt: String): List<String> = parseSteps(post(key, model, requestBody(prompt, stepsSchema)))
+
 /** Blocking HTTP call; run off the main thread. */
-fun callGemini(key: String, model: String, prompt: String): AiResult {
+private fun post(key: String, model: String, body: String): String {
     val connection = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection
     try {
         connection.requestMethod = "POST"
@@ -116,11 +141,11 @@ fun callGemini(key: String, model: String, prompt: String): AiResult {
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json")
         connection.setRequestProperty("x-goog-api-key", key)
-        connection.outputStream.use { it.write(requestBody(prompt).toByteArray()) }
+        connection.outputStream.use { it.write(body.toByteArray()) }
         val code = connection.responseCode
         if (code in 400..499 && code != 408 && code != 429) throw AiRejected("Gemini $code")
         if (code !in 200..299) throw IOException("Gemini $code")
-        return parseResponse(connection.inputStream.bufferedReader().readText())
+        return connection.inputStream.bufferedReader().readText()
     } finally {
         connection.disconnect()
     }

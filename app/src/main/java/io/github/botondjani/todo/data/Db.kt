@@ -108,6 +108,65 @@ interface AppDao {
         if (deleteLogs(habitId, date) == 0) insert(HabitLog(habitId = habitId, date = date))
     }
 
+    // Goals
+
+    @Query("SELECT * FROM goals WHERE completedAt IS NULL ORDER BY targetDate IS NULL, targetDate, createdAt")
+    fun openGoals(): Flow<List<Goal>>
+
+    @Query("SELECT * FROM milestones ORDER BY targetDate IS NULL, targetDate, id")
+    fun milestones(): Flow<List<Milestone>>
+
+    @Query("SELECT * FROM items WHERE goalId IS NOT NULL")
+    fun goalItems(): Flow<List<Item>>
+
+    @Query("SELECT * FROM achievements ORDER BY date DESC, id DESC")
+    fun achievements(): Flow<List<Achievement>>
+
+    @Upsert
+    suspend fun upsert(goal: Goal)
+
+    @Upsert
+    suspend fun upsert(milestone: Milestone)
+
+    @Insert
+    suspend fun insert(achievement: Achievement)
+
+    /** Done: onto the trophy wall. */
+    @Transaction
+    suspend fun completeGoal(goal: Goal, now: Instant, today: LocalDate) {
+        upsert(goal.copy(completedAt = now))
+        insert(Achievement(type = AchievementType.GOAL, date = today, title = goal.title, goalId = goal.id))
+    }
+
+    /** Its milestones go; its todos stay, unlinked. */
+    @Transaction
+    suspend fun delete(goal: Goal) {
+        unlinkGoal(goal.id)
+        deleteMilestones(goal.id)
+        deleteGoal(goal)
+    }
+
+    @Delete
+    suspend fun deleteGoal(goal: Goal)
+
+    @Query("UPDATE items SET goalId = NULL, milestoneId = NULL WHERE goalId = :goalId")
+    suspend fun unlinkGoal(goalId: Long)
+
+    @Query("DELETE FROM milestones WHERE goalId = :goalId")
+    suspend fun deleteMilestones(goalId: Long)
+
+    @Transaction
+    suspend fun delete(milestone: Milestone) {
+        unlinkMilestone(milestone.id)
+        deleteMilestone(milestone)
+    }
+
+    @Delete
+    suspend fun deleteMilestone(milestone: Milestone)
+
+    @Query("UPDATE items SET milestoneId = NULL WHERE milestoneId = :milestoneId")
+    suspend fun unlinkMilestone(milestoneId: Long)
+
     // Timer
 
     @Query("SELECT * FROM time_sessions WHERE endedAt IS NULL LIMIT 1")
@@ -153,9 +212,12 @@ class Converters {
 }
 
 @Database(
-    entities = [Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class],
-    version = 5,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    entities = [
+        Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class,
+        Goal::class, Milestone::class, Achievement::class,
+    ],
+    version = 6,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
