@@ -140,22 +140,41 @@ fun callGemini(key: String, model: String, prompt: String): AiResult = parseResp
 
 // Voice: Gemini hears the recording and structures it in one step (online, with a key)
 
-/** One thing said: a todo, an idea, or a "ne hagyd otthon" item for a morning (date in deadlineDate). */
-data class AiItem(val kind: String, val result: AiResult, val remindAt: LocalDateTime?)
+/**
+ * One thing said: a todo, an idea, a "ne hagyd otthon" item for a morning (date in deadlineDate),
+ * or a change to an existing todo ("edit" / "done", [targetId]).
+ */
+data class AiItem(val kind: String, val result: AiResult, val remindAt: LocalDateTime?, val targetId: Long? = null)
+
+/** An "edit" overrides only what was said; a new time replaces the old one (deadline and appointment exclude each other). */
+fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
+    var out = item
+    result.title?.let { out = out.copy(title = it) }
+    categories.firstOrNull { it.name.equals(result.category, ignoreCase = true) }?.let { out = out.copy(categoryId = it.id) }
+    result.priority?.let { out = out.copy(priority = it) }
+    if (result.scheduledAt != null) {
+        out = out.copy(scheduledAt = result.scheduledAt, deadlineDate = null, deadlineTime = null)
+    } else if (result.deadlineDate != null) {
+        out = out.copy(deadlineDate = result.deadlineDate, deadlineTime = result.deadlineTime, scheduledAt = null)
+    }
+    return out
+}
 
 private val audioSchema: JSONObject = run {
     val item = JSONObject(schema.toString())
     item.getJSONObject("properties")
-        .put("kind", JSONObject().put("type", "string").put("enum", JSONArray().put("todo").put("idea").put("checklist")))
+        .put("kind", JSONObject().put("type", "string").put("enum", JSONArray().put("todo").put("idea").put("checklist").put("edit").put("done")))
+        .put("title", nullable("string"))
+        .put("target_id", nullable("integer"))
         .put("remind_at", nullable("string").put("description", "YYYY-MM-DDTHH:MM"))
-    item.put("required", JSONArray().put("kind").put("title"))
+    item.put("required", JSONArray().put("kind"))
     JSONObject()
         .put("type", "object")
         .put("properties", JSONObject().put("transcript", JSONObject().put("type", "string")).put("items", JSONObject().put("type", "array").put("items", item)))
         .put("required", JSONArray().put("transcript").put("items"))
 }
 
-fun audioPrompt(categories: List<Category>, now: LocalDateTime, knowledge: String = ""): String = context(categories, now, knowledge) + """
+fun audioPrompt(categories: List<Category>, now: LocalDateTime, knowledge: String = "", open: List<Item> = emptyList()): String = context(categories, now, knowledge) + openList(open, categories) + """
 
     A csatolt magyar hangfelvételen teendőket mondok. transcript: a pontos leirat. items: a mondottak elemekre bontva.
     - Ha több dolgot mondok, mindegyik külön elem (pl. „ma este ki kell nyomtatni, holnap el kell vinni” = két elem).
@@ -163,7 +182,25 @@ fun audioPrompt(categories: List<Category>, now: LocalDateTime, knowledge: Strin
       el kell vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date
       annak a reggelnek a dátuma, a többi időmező null.
     - remind_at: ha emlékeztetőt kérek, vagy egy teendőhöz reggeli emlékeztető illik, annak időpontja (pl. holnap 07:30), különben null.
+    - "edit": egy MEGLÉVŐ teendőt módosítok (pl. „az óratervnek adj holnapi határidőt és tedd a Suli kategóriába”, „az előzőt
+      tedd fontosra”). target_id a listából; csak a változó mezőket add meg, a többi null; title csak ha átnevezem.
+    - "done": egy meglévő teendőt kész-nek mondok („a számlát befizettem”, „pipáld ki a…”). target_id a listából.
+    - Edit/done csak akkor, ha egyértelmű, melyik teendőről van szó; az „előző”/„az utóbbi” a legutóbb felírt. Ne találj ki id-t.
 """.trimIndent().let { "\n" + it + "\n" } + fieldRules
+
+/** The open todos Gemini may refer to by id, newest first. */
+private fun openList(open: List<Item>, categories: List<Category>): String {
+    if (open.isEmpty()) return ""
+    val lines = open.sortedByDescending { it.createdAt }.take(80).joinToString("\n") { item ->
+        val details = listOfNotNull(
+            categories.firstOrNull { it.id == item.categoryId }?.name,
+            item.deadlineDate?.let { "határidő $it${item.deadlineTime?.let { t -> " $t" }.orEmpty()}" },
+            item.scheduledAt?.let { "időpont $it" },
+        )
+        "${item.id} | ${item.title}" + details.joinToString("") { " | $it" }
+    }
+    return "\nMeglévő nyitott teendők (id | cím | …), a legutóbb felírt elöl:\n$lines"
+}
 
 /** Transcript and the items in a WAV recording. */
 fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String): Pair<String, List<AiItem>> {
@@ -185,6 +222,7 @@ fun parseAudioAnswer(text: String): Pair<String, List<AiItem>> {
             result = parseResult(obj),
             remindAt = obj.optString("remind_at").takeIf { obj.has("remind_at") && !obj.isNull("remind_at") }
                 ?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
+            targetId = if (obj.has("target_id") && !obj.isNull("target_id")) obj.optLong("target_id") else null,
         )
     }
 }

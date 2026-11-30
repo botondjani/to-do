@@ -28,12 +28,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
 import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.ItemStatus
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.ui.AppTheme
 import io.github.botondjani.todo.ui.ItemEditor
 import io.github.botondjani.todo.ui.LocalPlaces
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.launch
+import io.github.botondjani.todo.ai.applyEdit
 import io.github.botondjani.todo.ai.applyResult
 import io.github.botondjani.todo.ai.audioPrompt
 import io.github.botondjani.todo.ai.callGeminiAudio
@@ -79,10 +81,11 @@ private fun CaptureScreen(onClose: () -> Unit) {
     }
 
     /** Saves at once (the quick card can still edit or discard). [items] already carry their reminders. */
-    suspend fun save(items: List<Item>, checklist: List<ChecklistItem> = emptyList()) {
+    suspend fun save(items: List<Item>, checklist: List<ChecklistItem> = emptyList(), changed: List<Pair<Item, Item>> = emptyList()) {
         val saved = items.map { it.copy(id = dao.insert(it)) }
         val checks = checklist.map { it.copy(id = dao.insertChecklist(it)) }
-        state = CaptureState.Saved(saved, checks)
+        changed.forEach { (_, after) -> dao.upsert(after) }
+        state = CaptureState.Saved(saved, checks, changed)
     }
 
     fun withReminder(item: Item) = item.withReminder(null, Instant.now(), ZoneId.systemDefault())
@@ -112,16 +115,17 @@ private fun CaptureScreen(onClose: () -> Unit) {
             val wav = recording.wav
             state = CaptureState.Thinking
             val categories = dao.categories().first()
+            val open = dao.openTodosNow()
             val now = LocalDateTime.now()
             val answer = runCatching {
-                withContext(Dispatchers.IO) { callGeminiAudio(key, app.settings.geminiModel.first(), wav, audioPrompt(categories, now, knowledge)) }
+                withContext(Dispatchers.IO) { callGeminiAudio(key, app.settings.geminiModel.first(), wav, audioPrompt(categories, now, knowledge, open)) }
             }.getOrElse {
                 state = CaptureState.Failed(geminiErrorText(it))
                 return@LaunchedEffect
             }
             val (transcript, said) = answer
             val zone = ZoneId.systemDefault()
-            val todos = said.filter { it.kind != "checklist" && !it.result.title.isNullOrBlank() }.map { ai ->
+            val todos = said.filter { (it.kind == "todo" || it.kind == "idea") && !it.result.title.isNullOrBlank() }.map { ai ->
                 val base = Item(type = if (ai.kind == "idea") ItemType.IDEA else ItemType.TODO, title = tidyTitle(ai.result.title!!, names), rawText = transcript)
                 val item = withReminder(applyResult(base, ai.result, categories))
                 // An explicitly asked reminder ("reggel szólj") wins over the deadline heads-up.
@@ -130,14 +134,30 @@ private fun CaptureScreen(onClose: () -> Unit) {
             val checks = said.filter { it.kind == "checklist" && !it.result.title.isNullOrBlank() }.map {
                 ChecklistItem(title = tidyTitle(it.result.title!!, names), date = it.result.deadlineDate ?: now.toLocalDate().plusDays(1))
             }
-            if (todos.isEmpty() && checks.isEmpty()) {
+            // Changes to existing todos ("az óratervnek adj holnapi határidőt", "a számlát befizettem"); kept with the old version for undo.
+            val changed = said.filter { it.kind == "edit" || it.kind == "done" }.mapNotNull { ai ->
+                val before = open.firstOrNull { it.id == ai.targetId } ?: return@mapNotNull null
+                val after = if (ai.kind == "done") {
+                    before.copy(status = ItemStatus.DONE, completedAt = Instant.now())
+                } else {
+                    val edited = applyEdit(before, ai.result.copy(title = ai.result.title?.let { tidyTitle(it, names) }), categories)
+                        .withReminder(before, Instant.now(), zone)
+                    ai.remindAt?.atZone(zone)?.toInstant()?.takeIf { it > Instant.now() }?.let { edited.copy(remindAt = it) } ?: edited
+                }
+                before to after
+            }.distinctBy { it.first.id }
+            if (todos.isEmpty() && checks.isEmpty() && changed.isEmpty()) {
+                if (said.any { it.kind == "edit" || it.kind == "done" }) {
+                    state = CaptureState.Failed("Nem találtam meg, melyik teendőről van szó. Mondd a címét is.")
+                    return@LaunchedEffect
+                }
                 if (transcript.isBlank()) {
                     state = CaptureState.Failed("Nem hallottam semmit. Beszélj közelebb a telefonhoz, vagy nyomd a „Kész”-t, ha végeztél.")
                     return@LaunchedEffect
                 }
                 save(listOf(withReminder(parse(transcript, categories, now, currentPlaces, names).toItem().copy(rawText = transcript))))
             } else {
-                save(todos, checks)
+                save(todos, checks, changed)
             }
             return@LaunchedEffect
         }
@@ -196,12 +216,16 @@ private fun CaptureScreen(onClose: () -> Unit) {
         onRetry = { attempt++ },
         onType = { state = CaptureState.Editing(Item()) },
         onFinish = { stopRequested = true },
-        onEdit = { saved?.items?.firstOrNull()?.let { state = CaptureState.Editing(it) } },
+        onEdit = {
+            (saved?.items?.firstOrNull() ?: saved?.changed?.firstOrNull { it.second.status == ItemStatus.OPEN }?.second)
+                ?.let { state = CaptureState.Editing(it) }
+        },
         onDiscard = {
             saved?.let { s ->
                 app.scope.launch {
                     s.items.forEach { app.deleteItem(it) }
                     s.checklist.forEach { dao.delete(it) }
+                    s.changed.forEach { (before, _) -> dao.upsert(before) }
                 }
             }
             onClose()

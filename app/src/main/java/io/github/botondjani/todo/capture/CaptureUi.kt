@@ -38,6 +38,7 @@ import io.github.botondjani.todo.R
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.ItemStatus
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.ui.ItemMeta
 import io.github.botondjani.todo.ui.dateLabel
@@ -49,7 +50,8 @@ sealed interface CaptureState {
     data class Listening(val partial: String = "", val level: Float = 0f, val manualStop: Boolean = false) : CaptureState
     data object Thinking : CaptureState
     data class Failed(val message: String) : CaptureState
-    data class Saved(val items: List<Item>, val checklist: List<ChecklistItem> = emptyList()) : CaptureState
+    /** [changed]: existing todos changed by voice, (before, after). */
+    data class Saved(val items: List<Item>, val checklist: List<ChecklistItem> = emptyList(), val changed: List<Pair<Item, Item>> = emptyList()) : CaptureState
     data class Editing(val item: Item) : CaptureState
 }
 
@@ -148,10 +150,12 @@ private fun SavedCard(saved: CaptureState.Saved, categories: List<Category>, pro
     }
     SwipeToDismissBox(state = swipe, backgroundContent = {}) {
         Panel(onClick = onEdit) {
-            val count = saved.items.size + saved.checklist.size
+            val count = saved.items.size + saved.checklist.size + saved.changed.size
             Text(
                 when {
                     count > 1 -> "Mentve: $count dolog"
+                    saved.changed.singleOrNull()?.second?.status == ItemStatus.DONE -> "Kipipálva"
+                    saved.changed.isNotEmpty() -> "Módosítva"
                     saved.items.singleOrNull()?.type == ItemType.IDEA -> "Ötlet mentve"
                     else -> "Mentve"
                 },
@@ -162,6 +166,16 @@ private fun SavedCard(saved: CaptureState.Saved, categories: List<Category>, pro
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(item.title, style = MaterialTheme.typography.titleMedium)
                     ItemMeta(item, categories.firstOrNull { it.id == item.categoryId }, LocalDateTime.now())
+                }
+            }
+            saved.changed.forEach { (_, item) ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(item.title, style = MaterialTheme.typography.titleMedium)
+                    if (item.status == ItemStatus.DONE) {
+                        Text("Kipipálva", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        ItemMeta(item, categories.firstOrNull { it.id == item.categoryId }, LocalDateTime.now())
+                    }
                 }
             }
             saved.checklist.forEach { check ->
