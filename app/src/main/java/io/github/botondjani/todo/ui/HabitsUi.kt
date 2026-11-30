@@ -93,7 +93,7 @@ fun HabitList(
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 230.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 190.dp)) {
         items(habits, key = { it.id }) { habit ->
             HabitRow(habit, byId[habit.categoryId], done[habit.id].orEmpty(), runningHabitId == habit.id, onClick, onToggle, onTimer)
         }
@@ -111,7 +111,7 @@ fun HabitRow(
     onTimer: (Habit) -> Unit,
 ) {
     val today = LocalDate.now()
-    Tile(onClick = { onClick(habit) }, accent = category?.let { androidx.compose.ui.graphics.Color(it.color) }) {
+    Tile(onClick = { onClick(habit) }, stripe = category?.let { androidx.compose.ui.graphics.Color(it.color) }) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(habit.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

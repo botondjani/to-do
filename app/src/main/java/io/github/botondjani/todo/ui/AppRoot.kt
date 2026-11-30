@@ -20,7 +20,20 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.LargeFloatingActionButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +74,7 @@ import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Milestone
 import io.github.botondjani.todo.data.ChecklistTick
 import io.github.botondjani.todo.data.checklistOpen
+import io.github.botondjani.todo.data.checklistFor
 import io.github.botondjani.todo.data.dueToday
 import io.github.botondjani.todo.data.weekStart
 import androidx.compose.material.icons.filled.Share
@@ -84,19 +98,22 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDateTime
 
-enum class Screen(val title: String) {
-    TODAY("Ma"),
-    CHECKLIST("Reggeli lista"),
-    ALL("Összes"),
-    INBOX("Beérkezett"),
-    HABITS("Szokások"),
-    GOALS("Célok"),
-    REVIEW("Heti összegzés"),
-    TROPHIES("Trófeafal"),
-    IDEAS("Ötletek"),
-    CATEGORIES("Kategóriák"),
-    SETTINGS("Beállítások"),
+enum class Screen(val title: String, val icon: ImageVector, val group: String) {
+    TODAY("Ma", Icons.Default.Home, "Napi"),
+    CHECKLIST("Reggeli lista", Icons.Default.Notifications, "Napi"),
+    ALL("Összes", Icons.AutoMirrored.Filled.List, "Napi"),
+    INBOX("Beérkezett", Icons.Default.Email, "Napi"),
+    HABITS("Szokások", Icons.Default.Refresh, "Hosszabb távon"),
+    GOALS("Célok", Icons.Default.Star, "Hosszabb távon"),
+    IDEAS("Ötletek", Icons.Default.Create, "Hosszabb távon"),
+    REVIEW("Heti összegzés", Icons.Default.DateRange, "Visszanézés"),
+    TROPHIES("Trófeafal", Icons.Default.ThumbUp, "Visszanézés"),
+    CATEGORIES("Kategóriák", Icons.Default.Build, "Beállítás"),
+    SETTINGS("Beállítások", Icons.Default.Settings, "Beállítás"),
 }
+
+/** Always one tap away at the bottom; the rest is under "Több". */
+private val bottomScreens = listOf(Screen.TODAY, Screen.ALL, Screen.HABITS, Screen.GOALS)
 
 private val doneMessages = listOf(
     "Kész. Szép munka.",
@@ -162,6 +179,9 @@ fun AppRoot(
     val sorted = todos?.sortedForDisplay(now)
     val todayStart = now.toLocalDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
     val doneToday by remember(todayStart) { dao.doneSince(todayStart) }.collectAsStateWithLifecycle(emptyList())
+    val unsortedToday = sorted.orEmpty().filter {
+        it.categoryId == null && it.deadlineDate == null && it.scheduledAt == null && it.createdAt >= todayStart
+    }
 
     fun write(block: suspend AppDao.() -> Unit) {
         app.scope.launch { dao.block() }
@@ -266,10 +286,20 @@ fun AppRoot(
         drawerState = drawer,
         drawerContent = {
             ModalDrawerSheet(Modifier.verticalScroll(rememberScrollState())) {
-                Spacer(Modifier.height(12.dp))
-                Screen.entries.forEach { target ->
+                Text("Teendők", Modifier.padding(start = 28.dp, top = 20.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
+                val drawerScreens = Screen.entries - bottomScreens.toSet()
+                drawerScreens.forEachIndexed { index, target ->
+                    if (index == 0 || drawerScreens[index - 1].group != target.group) {
+                        Text(
+                            target.group,
+                            Modifier.padding(start = 28.dp, top = 16.dp, bottom = 4.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     val inboxCount = if (target == Screen.INBOX) todos?.count { it.categoryId == null } ?: 0 else 0
                     NavigationDrawerItem(
+                        icon = { Icon(target.icon, contentDescription = null) },
                         label = { Text(target.title) },
                         selected = target == screen,
                         onClick = {
@@ -332,10 +362,6 @@ fun AppRoot(
                                     openGoalId = null
                                     steps = emptyList()
                                 }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza") }
-                            } else {
-                                IconButton(onClick = { scope.launch { drawer.open() } }) {
-                                    Icon(Icons.Default.Menu, contentDescription = "Menü")
-                                }
                             }
                         },
                     )
@@ -358,17 +384,39 @@ fun AppRoot(
                             Icon(Icons.Default.Add, contentDescription = "Új szokás")
                         }
                     } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES, Screen.REVIEW, Screen.CHECKLIST)) {
-                        // Same size, large; typing in the bottom corner, voice above it.
-                        LargeFloatingActionButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java)) }) {
-                            Icon(painterResource(R.drawable.ic_mic), contentDescription = "Hangrögzítés", Modifier.size(36.dp))
+                        // Same size, bigger than standard (76 dp) but not covering half the ticks; typing in the corner, voice above.
+                        FloatingActionButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java)) }, Modifier.size(76.dp)) {
+                            Icon(painterResource(R.drawable.ic_mic), contentDescription = "Hangrögzítés", Modifier.size(32.dp))
                         }
-                        LargeFloatingActionButton(onClick = { editing = newItem() }) {
-                            Icon(Icons.Default.Add, contentDescription = "Új elem", Modifier.size(36.dp))
+                        FloatingActionButton(onClick = { editing = newItem() }, Modifier.size(76.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = "Új elem", Modifier.size(32.dp))
                         }
                     }
                 }
             },
             snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                NavigationBar {
+                    bottomScreens.forEach { target ->
+                        NavigationBarItem(
+                            selected = screen == target,
+                            onClick = {
+                                screen = target
+                                filter = null
+                                openGoalId = null
+                            },
+                            icon = { Icon(target.icon, contentDescription = null) },
+                            label = { Text(target.title) },
+                        )
+                    }
+                    NavigationBarItem(
+                        selected = screen !in bottomScreens,
+                        onClick = { scope.launch { drawer.open() } },
+                        icon = { Icon(Icons.Default.Menu, contentDescription = "Menü") },
+                        label = { Text(if (screen in bottomScreens) "Több" else screen.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
+                }
+            },
         ) { padding ->
             Box(Modifier.padding(padding)) {
                 val list = @Composable { items: List<Item>?, empty: String, done: Boolean ->
@@ -384,7 +432,7 @@ fun AppRoot(
                 when (screen) {
                     Screen.TODAY -> TodayScreen(
                         today = sorted?.filter { isForToday(it, now) },
-                        all = sorted.orEmpty(),
+                        all = sorted.orEmpty() - unsortedToday.toSet(),
                         categories = categories,
                         now = now,
                         onClick = { editing = it },
@@ -393,6 +441,10 @@ fun AppRoot(
                         onReopen = { item -> write { upsert(item.copy(status = ItemStatus.OPEN, completedAt = null)) } },
                         checklist = notifySettings?.let { checklistOpen(now, it.checklistTime, checklist, checklistTicks) }.orEmpty(),
                         onChecklistTick = { item -> write { tick(ChecklistTick(item.id, now.toLocalDate())) } },
+                        tomorrowChecklist = notifySettings?.takeIf { now.toLocalTime() >= it.eveningTime }
+                            ?.let { checklistFor(now.toLocalDate().plusDays(1), checklist) }.orEmpty(),
+                        onOpenChecklist = { screen = Screen.CHECKLIST },
+                        unsorted = unsortedToday,
                         focus = reviews.firstOrNull { it.weekStart == weekStart(now.toLocalDate()).minusWeeks(1) }?.focus.orEmpty(),
                         habits = habits.orEmpty(),
                         habitDone = habitDone,

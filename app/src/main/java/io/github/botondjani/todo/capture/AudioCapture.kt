@@ -15,7 +15,7 @@ import kotlin.math.sqrt
 
 private const val RATE = 16_000
 private const val CHUNK_MS = 100
-private const val PAUSE_MS = 1_500
+private const val PAUSE_MS = 1_200
 private const val NOTHING_SAID_MS = 8_000
 private const val MAX_MS = 30_000
 
@@ -24,13 +24,49 @@ const val DEAD_MIC_RMS = 40.0
 
 class Recording(val wav: ByteArray, val peakRms: Double)
 
-/** Speech = clearly above the room's noise, measured in the first 300 ms. Mics differ a lot in level. */
+/** Speech = clearly above the room's noise. Mics differ a lot in level. */
 fun speechThreshold(noiseRms: Double) = maxOf(noiseRms * 2.5, 120.0)
 
 /**
- * Records one utterance for Gemini: stops after a pause following speech, on [stop], or after 8 s without
- * anything clearly louder than the background (30 s at most). The audio is always returned; Gemini decides
- * whether something was said. Needs RECORD_AUDIO.
+ * End-of-speech detection on 100 ms loudness values. The phone's gain control raises the background
+ * after you stop talking, so "quiet" is judged against both the (slowly tracked) noise floor and your
+ * own speaking level: well below how loud you were counts as a pause.
+ */
+class SpeechEnd {
+    private var noise = -1.0
+    private var speech = 0.0
+    private var heard = false
+    private var quietMs = 0
+    private var elapsed = 0
+
+    /** Feed one chunk; true = stop now (pause after speech, nothing said for 8 s, or 30 s). */
+    fun feed(rms: Double): Boolean {
+        elapsed += CHUNK_MS
+        if (noise < 0) noise = rms
+        if (elapsed <= 300) {
+            noise = (noise + rms) / 2
+            return false
+        }
+        val loud = rms > speechThreshold(noise) && (!heard || rms > speech * 0.35)
+        if (loud) {
+            heard = true
+            quietMs = 0
+            speech = if (speech == 0.0) rms else speech * 0.8 + rms * 0.2
+        } else {
+            quietMs += CHUNK_MS
+            // Follow the background: down at once, up slowly (so speech doesn't become "noise").
+            noise = if (rms < noise) rms else noise + (rms - noise) * 0.05
+        }
+        return (heard && quietMs >= PAUSE_MS) || (!heard && elapsed >= NOTHING_SAID_MS) || elapsed >= MAX_MS
+    }
+
+    /** 0..1 for the listening animation. */
+    fun level(rms: Double): Float = (rms / (speechThreshold(maxOf(noise, 0.0)) * 3)).toFloat().coerceIn(0f, 1f)
+}
+
+/**
+ * Records one utterance for Gemini and stops by itself when you stop talking (see [SpeechEnd]) or on [stop].
+ * The audio is always returned; Gemini decides whether something was said. Needs RECORD_AUDIO.
  */
 @SuppressLint("MissingPermission") // checked by the caller
 suspend fun recordUtterance(onLevel: (Float) -> Unit, stop: () -> Boolean): Recording = withContext(Dispatchers.IO) {
@@ -44,14 +80,11 @@ suspend fun recordUtterance(onLevel: (Float) -> Unit, stop: () -> Boolean): Reco
     val pcm = ByteArrayOutputStream()
     val samples = ShortArray(chunk)
     val bytes = ByteBuffer.allocate(chunk * 2).order(ByteOrder.LITTLE_ENDIAN)
-    var noise = 0.0
-    var heard = false
-    var quietMs = 0
-    var elapsed = 0
+    val end = SpeechEnd()
     var peak = 0.0
     recorder.startRecording()
     try {
-        while (currentCoroutineContext().isActive && !stop() && elapsed < MAX_MS) {
+        while (currentCoroutineContext().isActive && !stop()) {
             val n = recorder.read(samples, 0, chunk)
             if (n <= 0) continue
             bytes.clear()
@@ -63,22 +96,9 @@ suspend fun recordUtterance(onLevel: (Float) -> Unit, stop: () -> Boolean): Reco
             pcm.write(bytes.array(), 0, n * 2)
             val rms = sqrt(sum / n)
             peak = maxOf(peak, rms)
-            elapsed += CHUNK_MS
-            if (elapsed <= 300) {
-                noise += rms / 3
-                onLevel(0f)
-                continue
-            }
-            val threshold = speechThreshold(noise)
-            onLevel((rms / (threshold * 3)).toFloat().coerceIn(0f, 1f))
-            if (rms > threshold) {
-                heard = true
-                quietMs = 0
-            } else {
-                quietMs += CHUNK_MS
-            }
-            if (heard && quietMs >= PAUSE_MS) break
-            if (!heard && elapsed >= NOTHING_SAID_MS) break
+            val done = end.feed(rms)
+            onLevel(end.level(rms))
+            if (done) break
         }
     } finally {
         recorder.stop()

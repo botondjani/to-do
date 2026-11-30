@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -67,24 +66,37 @@ fun CheckCircle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: 
     }
 }
 
+/** Background for the displayed priority: P5 clearly orange, P4 a hint of it, the rest neutral. */
+@Composable
+fun priorityTint(priority: Int): Color? = when {
+    priority >= 5 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
+    priority == 4 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.14f)
+    else -> null
+}
+
 /**
  * A row's tile: groups the title, its details and its tick so it's clear what belongs together.
- * [accent] (the category colour) tints the whole tile and draws a stripe on its left edge.
+ * [stripe] (the category colour) is a bar at the start, [tint] (from the priority) colours the whole tile.
  */
 @Composable
-fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, accent: Color? = null, content: @Composable RowScope.() -> Unit) {
+fun Tile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    stripe: Color? = null,
+    tint: Color? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
     val base = MaterialTheme.colorScheme.surfaceContainerLow
-    val dark = base.luminance() < 0.5f
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
         shape = RoundedCornerShape(14.dp),
-        color = accent?.copy(alpha = if (dark) 0.20f else 0.16f)?.compositeOver(base) ?: base,
-        border = BorderStroke(1.dp, accent?.copy(alpha = 0.55f) ?: MaterialTheme.colorScheme.outlineVariant),
+        color = tint?.compositeOver(base) ?: base,
+        border = BorderStroke(1.dp, tint?.copy(alpha = minOf(1f, tint.alpha * 2.5f)) ?: MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             Modifier
-                .drawBehind { if (accent != null) drawRect(accent, size = Size(5.dp.toPx(), size.height)) }
+                .drawBehind { if (stripe != null) drawRect(stripe, size = Size(6.dp.toPx(), size.height)) }
                 .heightIn(min = 56.dp)
                 .padding(start = 16.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -164,3 +164,15 @@ fun ChecklistScreen(now: LocalDateTime, onMessage: (String) -> Unit) {
 private fun Header(text: String) {
     Text(text, Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
 }
+
+/** On Ma in the evening: tomorrow morning's list, so you can still add to it. */
+@Composable
+fun TomorrowChecklist(items: List<ChecklistItem>, onOpen: () -> Unit) {
+    Tile(onClick = onOpen, stripe = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text("Holnap reggel ne felejtsd", style = MaterialTheme.typography.titleMedium)
+            Text(items.joinToString(", ") { it.title }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = onOpen) { Text("Lista") }
+    }
+}

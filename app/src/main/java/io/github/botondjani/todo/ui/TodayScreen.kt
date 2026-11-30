@@ -47,6 +47,11 @@ fun TodayScreen(
     /** Morning "ne hagyd otthon" items still to tick. */
     checklist: List<ChecklistItem>,
     onChecklistTick: (ChecklistItem) -> Unit,
+    /** After the evening time: what tomorrow morning's checklist will hold. */
+    tomorrowChecklist: List<ChecklistItem>,
+    onOpenChecklist: () -> Unit,
+    /** Written down today without date or category: would otherwise only be in the inbox. */
+    unsorted: List<Item>,
     /** Next week's focus from the last weekly review. */
     focus: String,
     habits: List<Habit>,
@@ -70,14 +75,17 @@ fun TodayScreen(
     if (today == null) return
     val date = now.toLocalDate()
     val todayHabits = habits.filter { val done = habitDone[it.id].orEmpty(); it.dueToday(done, date) || date in done }
-    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty()) {
+    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty() && tomorrowChecklist.isEmpty() && unsorted.isEmpty()) {
         EmptyState(EMPTY)
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 230.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 190.dp)) {
         if (checklist.isNotEmpty()) {
             item(key = "checklist") { ChecklistCard(checklist, onChecklistTick) }
+        }
+        if (tomorrowChecklist.isNotEmpty()) {
+            item(key = "tomorrow") { TomorrowChecklist(tomorrowChecklist, onOpenChecklist) }
         }
         if (focus.isNotBlank()) {
             item(key = "focus") {
@@ -94,6 +102,12 @@ fun TodayScreen(
         }
         items(today, key = { it.id }) { item ->
             ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem())
+        }
+        if (unsorted.isNotEmpty()) {
+            item(key = "unsorted") { SectionTitle("Ma felírt, még besorolatlan") }
+            items(unsorted, key = { "n${it.id}" }) { item ->
+                ItemRow(item, null, now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), hint = "Koppints a besoroláshoz")
+            }
         }
         if (todayHabits.isNotEmpty()) {
             item(key = "habits") { SectionTitle("Szokások") }
