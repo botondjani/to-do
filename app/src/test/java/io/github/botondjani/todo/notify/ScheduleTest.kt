@@ -92,7 +92,9 @@ class ScheduleTest {
 
     @Test fun newTimedItemGetsReminder() {
         val item = Item(title = "x", deadlineDate = monday, deadlineTime = LocalTime.of(17, 0)).withReminder(null, at(10).toInstant(zone), zone)
-        assertEquals(at(17).toInstant(zone), item.remindAt)
+        assertEquals(at(16).toInstant(zone), item.remindAt) // an hour before it runs out
+        val close = Item(title = "y", deadlineDate = monday, deadlineTime = LocalTime.of(10, 30)).withReminder(null, at(10).toInstant(zone), zone)
+        assertEquals(at(10, 30).toInstant(zone), close.remindAt) // too late for the heads-up: at the deadline
     }
 
     @Test fun unchangedDeadlineKeepsPostponedReminder() {
@@ -107,7 +109,15 @@ class ScheduleTest {
 
     @Test fun appointmentGetsReminder() {
         val item = Item(title = "x", scheduledAt = at(17)).withReminder(null, at(10).toInstant(zone), zone)
-        assertEquals(at(17).toInstant(zone), item.remindAt)
+        assertEquals(at(16, 45).toInstant(zone), item.remindAt)
+    }
+
+    @Test fun eveningCheck() {
+        assertEquals(at(22), nextEveningAt(at(10), handled))
+        assertEquals(at(23), nextEveningAt(at(23), handled)) // past 22:00, not done yet: now
+        assertEquals(at(22, date = monday.plusDays(1)), nextEveningAt(at(23), handled.copy(lastEvening = monday)))
+        val items = listOf(Item(title = "ma", deadlineDate = monday), Item(title = "tegnap", deadlineDate = monday.minusDays(1)), Item(title = "holnap", deadlineDate = monday.plusDays(1)))
+        assertEquals(listOf("ma", "tegnap"), eveningItems(items, monday).map { it.title })
     }
 
     @Test fun postponing() {

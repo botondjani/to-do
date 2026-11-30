@@ -18,6 +18,7 @@ import io.github.botondjani.todo.data.nextChecklistAt
 import io.github.botondjani.todo.data.nextReviewAt
 import java.time.LocalDate
 import io.github.botondjani.todo.ui.deadlineLabel
+import io.github.botondjani.todo.ui.timeLabel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -31,6 +32,7 @@ private const val MORNING_GROUP = "morning"
 private const val EXTRA_ITEM = "itemId"
 private const val EXTRA_REVIEW = "review"
 private const val REVIEW_ID = -1
+private const val EVENING_ID = -2
 
 /** One exact alarm at a time: the next reminder or morning summary. Recomputed whenever data or settings change. */
 object Reminders {
@@ -46,7 +48,8 @@ object Reminders {
         val settings = app.settings.current()
         // The checklist ignores quiet hours, so it isn't shifted by them.
         val checklistAt = if (app.db.dao().checklistItems().first().isNotEmpty()) nextChecklistAt(now, settings.checklistTime) else null
-        val next = listOfNotNull(nextAlarm(app.db.dao().openTodosNow(), settings, now, zone), checklistAt).minOrNull()
+        // The evening check is asked for at a set time (22:00 by default), so quiet hours don't move it either.
+        val next = listOfNotNull(nextAlarm(app.db.dao().openTodosNow(), settings, now, zone), checklistAt, nextEveningAt(now, settings)).minOrNull()
         val alarms = context.getSystemService(AlarmManager::class.java)
         val pending = PendingIntent.getBroadcast(
             context, 0, Intent(context, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -91,6 +94,13 @@ object Reminders {
                 app.settings.update { it.copy(lastReview = review.toLocalDate()) }
             }
         }
+        val today = now.toLocalDate()
+        if (now.toLocalTime() >= settings.eveningTime && (settings.lastEvening == null || settings.lastEvening < today)) {
+            val muted = settings.muteUntil?.let { now < it } == true
+            val due = eveningItems(dao.openTodosNow(), today)
+            if (!muted && due.isNotEmpty()) postEvening(context, due)
+            app.settings.update { it.copy(lastEvening = today) }
+        }
         ChecklistNotifier.refresh(context)
         schedule(context)
     }
@@ -107,8 +117,11 @@ object Reminders {
     fun post(context: Context, item: Item, category: Category?, group: String?) {
         if (!canNotify(context)) return
         val decide = needsDecision(item)
+        val deadline = item.deadlineDate?.let { d -> item.deadlineTime?.let { d.atTime(it) } }
+        val soon = deadline != null && deadline > LocalDateTime.now() && deadline <= LocalDateTime.now().plusMinutes(61)
         val text = when {
             decide -> "Már ${item.postponeCount}× halasztottad. Mi legyen vele?"
+            soon -> "Hamarosan lejár: ${timeLabel(deadline.toLocalTime())}"
             else -> listOfNotNull(
                 item.scheduledAt?.let { deadlineLabel(it.toLocalDate(), it.toLocalTime(), LocalDateTime.now().toLocalDate()) },
                 item.deadlineDate?.let { "határidő: " + deadlineLabel(it, item.deadlineTime, LocalDateTime.now().toLocalDate()) },
@@ -147,6 +160,20 @@ object Reminders {
             .setContentIntent(openItem(context, 0))
             .build()
         context.getSystemService(NotificationManager::class.java).notify(0, notification)
+    }
+
+    private fun postEvening(context: Context, items: List<Item>) {
+        if (!canNotify(context)) return
+        val style = Notification.InboxStyle().also { s -> items.forEach { s.addLine(it.title) } }
+        val notification = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Még ma: ${items.size} teendő")
+            .setContentText(items.joinToString(", ") { it.title })
+            .setStyle(style)
+            .setAutoCancel(true)
+            .setContentIntent(openItem(context, 0))
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(EVENING_ID, notification)
     }
 
     private fun postReview(context: Context) {

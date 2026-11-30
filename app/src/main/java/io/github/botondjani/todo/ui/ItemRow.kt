@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -105,7 +106,7 @@ fun ItemRow(
     var done by remember(item.id, item.status) { mutableStateOf(item.status == ItemStatus.DONE) }
     val alpha by animateFloatAsState(if (done) 0.4f else 1f, tween(200), label = "done")
     val haptic = LocalHapticFeedback.current
-    Tile(onClick = onClick, modifier = modifier.alpha(alpha)) {
+    Tile(onClick = onClick, modifier = modifier.alpha(alpha), accent = category?.let { Color(it.color) }) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 item.title,

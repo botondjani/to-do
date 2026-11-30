@@ -24,12 +24,13 @@ class AiWorker(context: Context, params: WorkerParameters) : CoroutineWorker(con
         val dao = app.db.dao()
         val key = app.settings.geminiKey.first() ?: return Result.success()
         val model = app.settings.geminiModel.first()
+        val knowledge = app.settings.knowledge.first()
         while (true) {
             val pending = dao.aiPendingItems().ifEmpty { return Result.success() }
             val categories = dao.categories().first()
             for (item in pending) {
                 val result = try {
-                    callGemini(key, model, prompt(item, categories, LocalDateTime.now()))
+                    callGemini(key, model, prompt(item, categories, LocalDateTime.now(), knowledge))
                 } catch (e: AiRejected) {
                     return Result.failure() // bad key/model: try again when settings change
                 } catch (e: IOException) {

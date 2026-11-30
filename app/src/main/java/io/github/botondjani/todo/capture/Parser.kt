@@ -67,11 +67,39 @@ private val leadingFillers = setOf(
 private val pmWords = setOf("délután", "este")
 private val dayPartWords = pmWords + setOf("reggel", "délelőtt", "éjjel")
 
+/** Capitalized words in the knowledge text ("Panni a barátnőm, Bence a kollégám") are names to spell right. */
+fun knowledgeNames(knowledge: String): List<String> =
+    Regex("""\b\p{Lu}[\p{L}-]{2,}""").findAll(knowledge).map { it.value }
+        .filter { it.lowercase() !in sentenceStarters }.distinct().toList()
+
+/** Capitalized only because a sentence starts with them. */
+private val sentenceStarters = setOf("az", "egy", "ez", "ezt", "ha", "ma", "holnap", "nem", "igen", "minden", "amikor", "mert", "hogy", "neki", "nekem", "én", "te", "ő", "mi", "ti", "ők")
+
+/**
+ * Normal Hungarian casing: not ALL CAPS, first letter capital, known names capitalized
+ * with their suffixes ("panninak" → "Panninak").
+ */
+fun tidyTitle(title: String, names: List<String> = emptyList()): String {
+    val letters = title.filter { it.isLetter() }
+    var t = if (letters.length > 3 && letters.all { it.isUpperCase() }) title.lowercase() else title
+    t = t.split(" ").joinToString(" ") { word ->
+        val lower = word.lowercase()
+        val isName = names.any { name ->
+            val n = name.lowercase()
+            // Suffixes may lengthen the last vowel: Bence → Bencét, Panna → Pannának.
+            val stems = listOf(n) + if (n.last() in "ae") listOf(n.dropLast(1) + if (n.last() == 'a') "á" else "é") else emptyList()
+            stems.any { lower.startsWith(it) && lower.length - it.length <= 6 }
+        }
+        if (isName) word.replaceFirstChar { it.uppercaseChar() } else word
+    }
+    return t.trim().replaceFirstChar { it.uppercaseChar() }
+}
+
 /**
  * Rule-based Hungarian parser for offline capture. Unknown parts stay in the title.
  * Example: "a startupok alatt új teendő, emailek kiküldése péntekig".
  */
-fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: List<Place> = emptyList()): Parsed {
+fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: List<Place> = emptyList(), names: List<String> = emptyList()): Parsed {
     val raw = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val words = raw.map { it.lowercase().trim(',', '.', '!', '?', ':', ';') }
     val used = BooleanArray(words.size)
@@ -255,7 +283,7 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: 
     if (rest.isEmpty()) rest = categoryTokens
     val title = if (rest.isEmpty()) text.trim() else rest.joinToString(" ") { raw[it] }
     return Parsed(
-        title = title.trim(' ', ',', '.', ':', ';', '-').replaceFirstChar { it.uppercaseChar() },
+        title = tidyTitle(title.trim(' ', ',', '.', ':', ';', '-'), names),
         type = type,
         categoryId = categoryId,
         priority = priority,

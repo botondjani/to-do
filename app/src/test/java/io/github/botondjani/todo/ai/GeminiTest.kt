@@ -79,6 +79,24 @@ class GeminiTest {
         assertEquals("gemini-3.5-flash-lite", model)
     }
 
+    @Test fun oneRecordingSeveralThings() {
+        val (transcript, items) = parseAudioAnswer(
+            """{"transcript":"Panninak még ma este ki kell nyomtatni az óratervet, aztán holnap mindenképp el kell vinni neki",
+               "items":[
+                 {"kind":"todo","title":"Óraterv kinyomtatása Panninak","deadline_date":"2026-11-30","deadline_time":"21:00","priority":5,"remind_at":null},
+                 {"kind":"checklist","title":"Óraterv Panninak","deadline_date":"2026-12-01"}]}""",
+        )
+        assertTrue(transcript.startsWith("Panninak"))
+        assertEquals(listOf("todo", "checklist"), items.map { it.kind })
+        assertEquals(LocalTime.of(21, 0), items[0].result.deadlineTime)
+        assertEquals(LocalDate.of(2026, 12, 1), items[1].result.deadlineDate)
+    }
+
+    @Test fun knowledgeGoesIntoThePrompt() {
+        val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
+        assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))
+    }
+
     @Test fun errorsAreReadable() {
         assertEquals("Gemini-hiba (404): models/x is not found", geminiErrorText(AiRejected(404, "models/x is not found")))
         assertTrue(geminiErrorText(java.io.IOException("timeout")).startsWith("Nem értem el a Geminit: timeout"))

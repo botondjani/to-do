@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
@@ -30,6 +31,8 @@ fun googleRecognizer(context: Context): ComponentName? =
 fun listen(
     context: Context,
     preferOffline: Boolean,
+    /** Names from the knowledge field, to hear them right (Android 13+). */
+    bias: List<String> = emptyList(),
     onPartial: (String) -> Unit,
     onLevel: (Float) -> Unit,
     onResult: (String) -> Unit,
@@ -60,7 +63,8 @@ fun listen(
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hu-HU")
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline),
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
+            .apply { if (Build.VERSION.SDK_INT >= 33 && bias.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(bias)) },
     )
     return recognizer
 }

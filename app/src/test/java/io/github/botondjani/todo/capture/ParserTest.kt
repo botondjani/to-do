@@ -108,6 +108,16 @@ class ParserTest {
     }
 
     @Test
+    fun casingAndNames() {
+        assertTrue(tidyTitle("ÓRATERV NYOMTATÁSA") == "Óraterv nyomtatása")
+        val names = knowledgeNames("Panni a barátnőm. Bence a kollégám. Az óraterv neki kell.")
+        assertTrue(names == listOf("Panni", "Bence"))
+        assertTrue(tidyTitle("azonnal hívd fel", names) == "Azonnal hívd fel")
+        assertTrue(tidyTitle("óraterv kinyomtatása panninak", names) == "Óraterv kinyomtatása Panninak")
+        assertTrue(parse("holnap hívd fel bencét", categories, now, names = names).title == "Hívd fel Bencét")
+    }
+
+    @Test
     fun ideaHasNoDeadline() {
         val item = parse("ötlet holnap valami", categories, now).toItem()
         assertTrue(item.type == ItemType.IDEA && item.deadlineDate == null)

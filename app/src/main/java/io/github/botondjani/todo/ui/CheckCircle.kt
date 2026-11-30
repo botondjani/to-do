@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -62,18 +67,26 @@ fun CheckCircle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: 
     }
 }
 
-/** A row's tile: groups the title, its details and its tick so it's clear what belongs together. */
+/**
+ * A row's tile: groups the title, its details and its tick so it's clear what belongs together.
+ * [accent] (the category colour) tints the whole tile and draws a stripe on its left edge.
+ */
 @Composable
-fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, accent: Color? = null, content: @Composable RowScope.() -> Unit) {
+    val base = MaterialTheme.colorScheme.surfaceContainerLow
+    val dark = base.luminance() < 0.5f
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = accent?.copy(alpha = if (dark) 0.20f else 0.16f)?.compositeOver(base) ?: base,
+        border = BorderStroke(1.dp, accent?.copy(alpha = 0.55f) ?: MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
-            Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+            Modifier
+                .drawBehind { if (accent != null) drawRect(accent, size = Size(5.dp.toPx(), size.height)) }
+                .heightIn(min = 56.dp)
+                .padding(start = 16.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )

@@ -111,7 +111,7 @@ fun HabitRow(
     onTimer: (Habit) -> Unit,
 ) {
     val today = LocalDate.now()
-    Tile(onClick = { onClick(habit) }) {
+    Tile(onClick = { onClick(habit) }, accent = category?.let { androidx.compose.ui.graphics.Color(it.color) }) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(habit.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

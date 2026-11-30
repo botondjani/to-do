@@ -26,7 +26,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
+import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.ui.AppTheme
 import io.github.botondjani.todo.ui.ItemEditor
 import io.github.botondjani.todo.ui.LocalPlaces
@@ -76,10 +78,14 @@ private fun CaptureScreen(onClose: () -> Unit) {
         if (granted) attempt++ else state = CaptureState.Failed("Mikrofon-engedély nélkül nem megy.")
     }
 
-    suspend fun save(item: Item) {
-        val ready = item.withReminder(null, Instant.now(), ZoneId.systemDefault())
-        state = CaptureState.Saved(ready.copy(id = dao.insert(ready)))
+    /** Saves at once (the quick card can still edit or discard). [items] already carry their reminders. */
+    suspend fun save(items: List<Item>, checklist: List<ChecklistItem> = emptyList()) {
+        val saved = items.map { it.copy(id = dao.insert(it)) }
+        val checks = checklist.map { it.copy(id = dao.insertChecklist(it)) }
+        state = CaptureState.Saved(saved, checks)
     }
+
+    fun withReminder(item: Item) = item.withReminder(null, Instant.now(), ZoneId.systemDefault())
 
     // Online with a Gemini key: Gemini hears the recording (works without Android's Hungarian support).
     // Otherwise Android's recognizer + the offline rules; Gemini tidies up later if it can.
@@ -90,6 +96,8 @@ private fun CaptureScreen(onClose: () -> Unit) {
         }
         val online = isOnline(context)
         val key = app.settings.geminiKey.first()
+        val knowledge = app.settings.knowledge.first()
+        val names = knowledgeNames(knowledge)
         if (key != null && online) {
             stopRequested = false
             state = CaptureState.Listening("Hallgatlak…", manualStop = true)
@@ -102,16 +110,29 @@ private fun CaptureScreen(onClose: () -> Unit) {
             }
             state = CaptureState.Thinking
             val categories = dao.categories().first()
+            val now = LocalDateTime.now()
             val answer = runCatching {
-                withContext(Dispatchers.IO) { callGeminiAudio(key, app.settings.geminiModel.first(), wav, audioPrompt(categories, LocalDateTime.now())) }
+                withContext(Dispatchers.IO) { callGeminiAudio(key, app.settings.geminiModel.first(), wav, audioPrompt(categories, now, knowledge)) }
             }.getOrElse {
                 state = CaptureState.Failed(geminiErrorText(it))
                 return@LaunchedEffect
             }
-            val (transcript, result) = answer
-            val ruled = parse(transcript, categories, LocalDateTime.now(), currentPlaces).toItem().copy(rawText = transcript)
-            val item = applyResult(ruled, result, categories)
-            save(item.copy(title = result.title ?: ruled.title))
+            val (transcript, said) = answer
+            val zone = ZoneId.systemDefault()
+            val todos = said.filter { it.kind != "checklist" && !it.result.title.isNullOrBlank() }.map { ai ->
+                val base = Item(type = if (ai.kind == "idea") ItemType.IDEA else ItemType.TODO, title = tidyTitle(ai.result.title!!, names), rawText = transcript)
+                val item = withReminder(applyResult(base, ai.result, categories))
+                // An explicitly asked reminder ("reggel szólj") wins over the deadline heads-up.
+                ai.remindAt?.atZone(zone)?.toInstant()?.takeIf { it > Instant.now() }?.let { item.copy(remindAt = it) } ?: item
+            }
+            val checks = said.filter { it.kind == "checklist" && !it.result.title.isNullOrBlank() }.map {
+                ChecklistItem(title = tidyTitle(it.result.title!!, names), date = it.result.deadlineDate ?: now.toLocalDate().plusDays(1))
+            }
+            if (todos.isEmpty() && checks.isEmpty()) {
+                save(listOf(withReminder(parse(transcript, categories, now, currentPlaces, names).toItem().copy(rawText = transcript))))
+            } else {
+                save(todos, checks)
+            }
             return@LaunchedEffect
         }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -125,6 +146,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
             val recognizer = listen(
                 context,
                 preferOffline = preferOffline,
+                bias = names,
                 onPartial = { state = CaptureState.Listening(it, (state as? CaptureState.Listening)?.level ?: 0f) },
                 onLevel = { level -> (state as? CaptureState.Listening)?.let { state = it.copy(level = level) } },
                 onResult = { outcome.complete(Result.success(it)) },
@@ -145,7 +167,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
                 state = CaptureState.Failed(speechErrorMessage(code, online))
                 return@LaunchedEffect
             }
-            save(parse(text, currentCategories, LocalDateTime.now(), currentPlaces).toItem().copy(rawText = text, aiPending = true))
+            save(listOf(withReminder(parse(text, currentCategories, LocalDateTime.now(), currentPlaces, names).toItem().copy(rawText = text, aiPending = true))))
             return@LaunchedEffect
         }
     }
@@ -168,9 +190,14 @@ private fun CaptureScreen(onClose: () -> Unit) {
         onRetry = { attempt++ },
         onType = { state = CaptureState.Editing(Item()) },
         onFinish = { stopRequested = true },
-        onEdit = { saved?.let { state = CaptureState.Editing(it.item) } },
+        onEdit = { saved?.items?.firstOrNull()?.let { state = CaptureState.Editing(it) } },
         onDiscard = {
-            saved?.let { app.scope.launch { app.deleteItem(it.item) } }
+            saved?.let { s ->
+                app.scope.launch {
+                    s.items.forEach { app.deleteItem(it) }
+                    s.checklist.forEach { dao.delete(it) }
+                }
+            }
             onClose()
         },
     )

@@ -2,9 +2,8 @@ package io.github.botondjani.todo
 
 import android.app.Application
 import androidx.room.Room
-import androidx.glance.appwidget.updateAll
 import io.github.botondjani.todo.ai.AiWorker
-import io.github.botondjani.todo.capture.TodayWidget
+import io.github.botondjani.todo.capture.updateWidgets
 import io.github.botondjani.todo.calendar.CalendarSync
 import io.github.botondjani.todo.data.AppDatabase
 import io.github.botondjani.todo.data.DB_NAME
@@ -39,7 +38,7 @@ class App : Application() {
         scope.launch {
             combine(db.dao().checklistItems(), db.dao().checklistTicks(), settings.notify) { _, _, _ -> }.collect {
                 ChecklistNotifier.refresh(this@App)
-                TodayWidget().updateAll(this@App)
+                updateWidgets(this@App)
             }
         }
         // Pending AI work runs once there is a key (WorkManager waits for the network).
@@ -53,8 +52,11 @@ class App : Application() {
                 .distinctUntilChanged()
                 .collect { Geofences.sync(this@App, it) }
         }
-        // The home screen list follows the todos.
-        scope.launch { db.dao().openTodos().collect { TodayWidget().updateAll(this@App) } }
+        // Home screen widgets follow todos, habits and categories.
+        scope.launch {
+            combine(db.dao().openTodos(), db.dao().habitLogs(), db.dao().habits(), db.dao().categories()) { _, _, _, _ -> }
+                .collect { updateWidgets(this@App) }
+        }
         // Appointments follow the todos into the calendar (also when the calendar choice changes).
         scope.launch {
             combine(db.dao().openTodos(), settings.calendar) { items, _ -> items }.collect { CalendarSync.sync(this@App, it) }

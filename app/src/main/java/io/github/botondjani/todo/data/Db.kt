@@ -205,6 +205,9 @@ interface AppDao {
     @Insert
     suspend fun insert(item: ChecklistItem)
 
+    @Insert
+    suspend fun insertChecklist(item: ChecklistItem): Long
+
     @Transaction
     suspend fun delete(item: ChecklistItem) {
         deleteChecklistTicks(item.id)

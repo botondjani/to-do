@@ -45,22 +45,27 @@ fun geminiErrorText(e: Throwable): String = when {
     else -> "A Gemini válasza nem volt értelmezhető."
 }
 
-fun prompt(item: Item, categories: List<Category>, now: LocalDateTime): String {
+private fun context(categories: List<Category>, now: LocalDateTime, knowledge: String): String {
     val day = now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("hu"))
-    val text = item.rawText ?: listOf(item.title, item.note).filter { it.isNotBlank() }.joinToString("\n")
-    return """
-        Személyes teendőlista. Most: ${now.toLocalDate()} ($day) ${now.toLocalTime().withNano(0).withSecond(0)}.
-        Kategóriák: ${categories.joinToString(", ") { it.name }.ifEmpty { "(nincs)" }}
-        Rögzített szöveg: "$text"
+    return listOfNotNull(
+        "Személyes teendőlista. Most: ${now.toLocalDate()} ($day) ${now.toLocalTime().withNano(0).withSecond(0)}.",
+        "Kategóriák: ${categories.joinToString(", ") { it.name }.ifEmpty { "(nincs)" }}",
+        knowledge.takeIf { it.isNotBlank() }?.let { "Amit tudnod kell rólam (nevek, helyek, szavak – így írd őket):\n$it" },
+    ).joinToString("\n")
+}
 
-        Készíts belőle strukturált elemet:
-        - title: rövid cím nagybetűvel, dátum, idő, kategória és töltelékszavak nélkül.
-        - category: csak a felsorolt kategóriák egyike, és csak ha egyértelmű. Ha bizonytalan vagy nincs illő, null.
-        - priority: 1–5, csak ha elhangzik („fontos” = 4, „sürgős”, „nagyon fontos” = 5, „ráér” = 2), különben null.
-        - deadline_date / deadline_time: határidő, ha „-ig” szerepel, vagy csak dátum van óra nélkül.
-        - scheduled_at: konkrét időpont, ha óra szerepel „-ig” nélkül („5-kor”). Az 1–7 óra délutánt jelent, ha nincs „reggel”.
-        Ami nem derül ki, legyen null. Ne találj ki semmit.
-    """.trimIndent()
+private val fieldRules = """
+    - title: rövid cím. Nagy kezdőbetű, utána normál magyar helyesírás: tulajdonnév nagybetűvel, minden más kisbetűvel, SOHA nem csupa nagybetű. Dátum, idő, kategória és töltelékszavak nélkül.
+    - category: csak a felsorolt kategóriák egyike, és csak ha egyértelmű. Ha bizonytalan vagy nincs illő, null.
+    - priority: 1–5, csak ha elhangzik („fontos” = 4, „sürgős”, „mindenképp”, „nagyon fontos” = 5, „ráér” = 2), különben null.
+    - deadline_date / deadline_time: határidő, ha „-ig” szerepel, vagy csak dátum van óra nélkül. „Ma este” = ma 21:00.
+    - scheduled_at: konkrét időpont, ha óra szerepel „-ig” nélkül („5-kor”). Az 1–7 óra délutánt jelent, ha nincs „reggel”.
+    Ami nem derül ki, legyen null. Ne találj ki semmit.
+""".trimIndent()
+
+fun prompt(item: Item, categories: List<Category>, now: LocalDateTime, knowledge: String = ""): String {
+    val text = item.rawText ?: listOf(item.title, item.note).filter { it.isNotBlank() }.joinToString("\n")
+    return context(categories, now, knowledge) + "\nRögzített szöveg: \"$text\"\n\nKészíts belőle strukturált elemet:\n" + fieldRules
 }
 
 private fun nullable(type: String) = JSONObject().put("type", JSONArray().put(type).put("null"))
@@ -135,24 +140,53 @@ fun callGemini(key: String, model: String, prompt: String): AiResult = parseResp
 
 // Voice: Gemini hears the recording and structures it in one step (online, with a key)
 
-private val audioSchema = JSONObject(schema.toString()).apply {
-    getJSONObject("properties").put("transcript", JSONObject().put("type", "string").put("description", "pontos leirat"))
-    put("required", JSONArray().put("title").put("transcript"))
+/** One thing said: a todo, an idea, or a "ne hagyd otthon" item for a morning (date in deadlineDate). */
+data class AiItem(val kind: String, val result: AiResult, val remindAt: LocalDateTime?)
+
+private val audioSchema: JSONObject = run {
+    val item = JSONObject(schema.toString())
+    item.getJSONObject("properties")
+        .put("kind", JSONObject().put("type", "string").put("enum", JSONArray().put("todo").put("idea").put("checklist")))
+        .put("remind_at", nullable("string").put("description", "YYYY-MM-DDTHH:MM"))
+    item.put("required", JSONArray().put("kind").put("title"))
+    JSONObject()
+        .put("type", "object")
+        .put("properties", JSONObject().put("transcript", JSONObject().put("type", "string")).put("items", JSONObject().put("type", "array").put("items", item)))
+        .put("required", JSONArray().put("transcript").put("items"))
 }
 
-fun audioPrompt(categories: List<Category>, now: LocalDateTime): String =
-    prompt(Item(title = "", rawText = "(a csatolt magyar nyelvű hangfelvétel)"), categories, now) +
-        "\n- transcript: a felvétel pontos leirata, ahogy elhangzott."
+fun audioPrompt(categories: List<Category>, now: LocalDateTime, knowledge: String = ""): String = context(categories, now, knowledge) + """
 
-/** Transcript and structured fields from a WAV recording. */
-fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String): Pair<String, AiResult> {
+    A csatolt magyar hangfelvételen teendőket mondok. transcript: a pontos leirat. items: a mondottak elemekre bontva.
+    - Ha több dolgot mondok, mindegyik külön elem (pl. „ma este ki kell nyomtatni, holnap el kell vinni” = két elem).
+    - kind: "todo" teendő; "idea" ötlet vagy „majd egyszer”; "checklist" amit egy adott reggel nem szabad otthon hagyni,
+      el kell vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date
+      annak a reggelnek a dátuma, a többi időmező null.
+    - remind_at: ha emlékeztetőt kérek, vagy egy teendőhöz reggeli emlékeztető illik, annak időpontja (pl. holnap 07:30), különben null.
+""".trimIndent().let { "\n" + it + "\n" } + fieldRules
+
+/** Transcript and the items in a WAV recording. */
+fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String): Pair<String, List<AiItem>> {
     val audio = JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", Base64.getEncoder().encodeToString(wav)))
     val body = JSONObject()
         .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(audio).put(JSONObject().put("text", prompt)))))
         .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", audioSchema))
         .toString()
-    val json = JSONObject(answerText(post(key, model, body)))
-    return json.optString("transcript").trim() to parseResult(json)
+    return parseAudioAnswer(answerText(post(key, model, body)))
+}
+
+fun parseAudioAnswer(text: String): Pair<String, List<AiItem>> {
+    val json = JSONObject(text)
+    val items = json.optJSONArray("items") ?: JSONArray()
+    return json.optString("transcript").trim() to (0 until items.length()).map { i ->
+        val obj = items.getJSONObject(i)
+        AiItem(
+            kind = obj.optString("kind", "todo"),
+            result = parseResult(obj),
+            remindAt = obj.optString("remind_at").takeIf { obj.has("remind_at") && !obj.isNull("remind_at") }
+                ?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
+        )
+    }
 }
 
 /** "Kulcs kipróbálása": Result with the model name on success, or a readable reason. Tests structured output too. */

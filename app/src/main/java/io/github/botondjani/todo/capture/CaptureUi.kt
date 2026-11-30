@@ -36,9 +36,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.botondjani.todo.R
 import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.ui.ItemMeta
+import io.github.botondjani.todo.ui.dateLabel
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 sealed interface CaptureState {
@@ -46,7 +49,7 @@ sealed interface CaptureState {
     data class Listening(val partial: String = "", val level: Float = 0f, val manualStop: Boolean = false) : CaptureState
     data object Thinking : CaptureState
     data class Failed(val message: String) : CaptureState
-    data class Saved(val item: Item) : CaptureState
+    data class Saved(val items: List<Item>, val checklist: List<ChecklistItem> = emptyList()) : CaptureState
     data class Editing(val item: Item) : CaptureState
 }
 
@@ -85,7 +88,7 @@ fun CaptureCard(
                     }
                 }
                 is CaptureState.Failed -> Panel { Failed(state.message, onRetry, onType) }
-                is CaptureState.Saved -> SavedCard(state.item, categories.firstOrNull { it.id == state.item.categoryId }, progress, onEdit, onDiscard)
+                is CaptureState.Saved -> SavedCard(state, categories, progress, onEdit, onDiscard)
                 is CaptureState.Editing -> Unit
             }
         }
@@ -138,21 +141,38 @@ private fun ColumnScope.Failed(message: String, onRetry: () -> Unit, onType: () 
 }
 
 @Composable
-private fun SavedCard(item: Item, category: Category?, progress: () -> Float, onEdit: () -> Unit, onDiscard: () -> Unit) {
+private fun SavedCard(saved: CaptureState.Saved, categories: List<Category>, progress: () -> Float, onEdit: () -> Unit, onDiscard: () -> Unit) {
     val swipe = rememberSwipeToDismissBoxState()
     LaunchedEffect(swipe.currentValue) {
         if (swipe.currentValue != SwipeToDismissBoxValue.Settled) onDiscard()
     }
     SwipeToDismissBox(state = swipe, backgroundContent = {}) {
         Panel(onClick = onEdit) {
+            val count = saved.items.size + saved.checklist.size
             Text(
-                if (item.type == ItemType.IDEA) "Ötlet mentve" else "Mentve",
+                when {
+                    count > 1 -> "Mentve: $count dolog"
+                    saved.items.singleOrNull()?.type == ItemType.IDEA -> "Ötlet mentve"
+                    else -> "Mentve"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.title, style = MaterialTheme.typography.titleMedium)
-                ItemMeta(item, category, LocalDateTime.now())
+            saved.items.forEach { item ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(item.title, style = MaterialTheme.typography.titleMedium)
+                    ItemMeta(item, categories.firstOrNull { it.id == item.categoryId }, LocalDateTime.now())
+                }
+            }
+            saved.checklist.forEach { check ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(check.title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Reggeli lista · ${check.date?.let { dateLabel(it, LocalDate.now()) } ?: "minden nap"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
             Text(

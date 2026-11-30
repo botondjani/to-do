@@ -92,6 +92,10 @@ fun SettingsScreen() {
             FilterChip(mute == LocalDateTime.MAX, onClick = { update { it.copy(muteUntil = LocalDateTime.MAX) } }, label = { Text("Bekapcsolásig") })
         }
 
+        Section("Esti emlékeztető")
+        Text("Ekkor szólok, ha még van mára teendőd (a csendes órák sem tiltják, csak a némítás):", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TimeButton(timeLabel(s.eveningTime), s.eveningTime) { time -> update { it.copy(eveningTime = time) } }
+
         Section("Heti összegzés")
         Text("Ekkor szólok, hogy nézd át a hetet:", color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -109,6 +113,8 @@ fun SettingsScreen() {
         BackupSection()
 
         GeminiSection()
+
+        KnowledgeSection()
 
         Section("Csendes órák")
         QuietRow("Éjjel", s.night) { q -> update { it.copy(night = q) } }
@@ -364,4 +370,24 @@ private fun BackupSection() {
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Mégse") } },
         )
     }
+}
+
+@Composable
+private fun KnowledgeSection() {
+    val app = LocalContext.current.applicationContext as App
+    val saved by remember { app.settings.knowledge }.collectAsStateWithLifecycle(null)
+    val current = saved ?: return
+    var text by remember(current) { mutableStateOf(current) }
+    Section("Tudás")
+    Text(
+        "Nevek, helyek, szavak, hogy jól értsen és jól írjon. Pl.: Panni a barátnőm. Bence a kollégám. Az óraterv Panninak kell.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        minLines = 3,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Button(onClick = { app.scope.launch { app.settings.setKnowledge(text) } }, enabled = text.trim() != current) { Text("Mentés") }
 }

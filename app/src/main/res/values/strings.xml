@@ -4,4 +4,6 @@
     <string name="widget_description">Egy koppintás, és mondhatod.</string>
     <string name="today_widget_label">Ma</string>
     <string name="today_widget_description">A mai teendők, pipálással. Alul mikrofon és új teendő.</string>
+    <string name="next_widget_label">Következő</string>
+    <string name="next_widget_description">A legfontosabb mai teendő egy pipával, és a mikrofon.</string>
 </resources>

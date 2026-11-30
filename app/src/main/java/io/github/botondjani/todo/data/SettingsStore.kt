@@ -32,6 +32,9 @@ private object Keys {
     val reviewTime = intPreferencesKey("review_time")
     val lastReview = longPreferencesKey("last_review")
     val checklistTime = intPreferencesKey("checklist_time")
+    val eveningTime = intPreferencesKey("evening_time")
+    val lastEvening = longPreferencesKey("last_evening")
+    val knowledge = stringPreferencesKey("knowledge")
     val geminiKey = stringPreferencesKey("gemini_key") // encrypted, see Secret
     val geminiModel = stringPreferencesKey("gemini_model")
     fun on(name: String) = booleanPreferencesKey("${name}_on")
@@ -55,6 +58,13 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setCalendarId(id: Long) {
         context.dataStore.edit { it[Keys.calendarId] = id }
+    }
+
+    /** Free text for Gemini and the parser: names, places, words ("Panni a barátnőm"). */
+    val knowledge: Flow<String> = context.dataStore.data.map { it[Keys.knowledge].orEmpty() }
+
+    suspend fun setKnowledge(text: String) {
+        context.dataStore.edit { it[Keys.knowledge] = text.trim() }
     }
 
     /** Gemini API key (decrypted), null if not set. */
@@ -93,6 +103,8 @@ private fun Preferences.read(): NotifySettings {
         reviewTime = this[Keys.reviewTime]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: d.reviewTime,
         lastReview = this[Keys.lastReview]?.let(LocalDate::ofEpochDay),
         checklistTime = this[Keys.checklistTime]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: d.checklistTime,
+        eveningTime = this[Keys.eveningTime]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: d.eveningTime,
+        lastEvening = this[Keys.lastEvening]?.let(LocalDate::ofEpochDay),
     )
 }
 
@@ -107,9 +119,11 @@ private fun MutablePreferences.write(s: NotifySettings) {
         this[Keys.start(name)] = q.start.toSecondOfDay() / 60
         this[Keys.end(name)] = q.end.toSecondOfDay() / 60
     }
-    s.lastMorning?.let { this[Keys.lastMorning] = it.toEpochDay() }
+    s.lastMorning?.let { this[Keys.lastMorning] = it.toEpochDay() } ?: remove(Keys.lastMorning)
     this[Keys.reviewDay] = s.reviewDay.value
     this[Keys.reviewTime] = s.reviewTime.toSecondOfDay() / 60
-    s.lastReview?.let { this[Keys.lastReview] = it.toEpochDay() }
+    s.lastReview?.let { this[Keys.lastReview] = it.toEpochDay() } ?: remove(Keys.lastReview)
     this[Keys.checklistTime] = s.checklistTime.toSecondOfDay() / 60
+    this[Keys.eveningTime] = s.eveningTime.toSecondOfDay() / 60
+    s.lastEvening?.let { this[Keys.lastEvening] = it.toEpochDay() } ?: remove(Keys.lastEvening)
 }

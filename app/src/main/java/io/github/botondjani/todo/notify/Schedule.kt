@@ -44,6 +44,9 @@ data class NotifySettings(
     val lastReview: LocalDate? = null,
     /** Morning checklist shows from this time until ticked. */
     val checklistTime: LocalTime = LocalTime.of(6, 0),
+    /** "Még ma": what's due today and still open, once in the evening. */
+    val eveningTime: LocalTime = LocalTime.of(22, 0),
+    val lastEvening: LocalDate? = null,
 )
 
 /** First moment at or after [at] when notifications may sound. [LocalDateTime.MAX] if muted until turned on. */
@@ -74,16 +77,28 @@ fun nextAlarm(items: List<Item>, s: NotifySettings, now: LocalDateTime, zone: Zo
     return nextAllowed(maxOf(first, now), s).takeIf { it != LocalDateTime.MAX }
 }
 
-/** Appointment time, else deadline with a time. */
-fun reminderBase(item: Item, zone: ZoneId): Instant? =
-    (item.scheduledAt ?: item.deadlineDate?.atTime(item.deadlineTime ?: return null))?.atZone(zone)?.toInstant()
+/** Heads-up times, earliest first: 15 min before an appointment, 1 hour before a deadline with a time (and the moment itself). */
+fun reminderTimes(item: Item, zone: ZoneId): List<Instant> = buildList {
+    item.scheduledAt?.let { add(it.minusMinutes(15)); add(it) }
+    item.deadlineDate?.let { date -> item.deadlineTime?.let { time -> date.atTime(time).let { add(it.minusHours(1)); add(it) } } }
+}.map { it.atZone(zone).toInstant() }.sorted()
+
+/** Today's evening check: open todos due today (or overdue). */
+fun eveningItems(items: List<Item>, today: LocalDate): List<Item> = items.filter { it.deadlineDate?.let { d -> d <= today } == true }
+
+/** Tonight's check unless done already (then tomorrow's); past the time and not done yet: now. Not shifted by quiet hours. */
+fun nextEveningAt(now: LocalDateTime, s: NotifySettings): LocalDateTime {
+    val tonight = now.toLocalDate().atTime(s.eveningTime)
+    val done = s.lastEvening != null && s.lastEvening >= now.toLocalDate()
+    return if (done) tonight.plusDays(1) else maxOf(tonight, now)
+}
 
 /** Re-arms the reminder when the time changed (or the item is new); past times get none. */
 fun Item.withReminder(previous: Item?, now: Instant, zone: ZoneId): Item {
     val same = previous != null && previous.deadlineDate == deadlineDate && previous.deadlineTime == deadlineTime &&
         previous.scheduledAt == scheduledAt
     if (same) return this
-    return copy(remindAt = reminderBase(this, zone)?.takeIf { it > now })
+    return copy(remindAt = reminderTimes(this, zone).firstOrNull { it > now })
 }
 
 /** "Később" = +1 hour, "Holnap" = tomorrow 9:00. */

@@ -32,7 +32,9 @@ class RemindersTest {
     fun setUp() = runBlocking {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         // Tests run at any hour: no quiet time.
-        app.settings.update { NotifySettings().let { d -> d.copy(night = d.night.copy(on = false)) } }
+        // Today's morning, evening and weekly checks done: only the items under test can ring.
+        val today = java.time.LocalDate.now()
+        app.settings.update { NotifySettings().let { d -> d.copy(night = d.night.copy(on = false), lastMorning = today, lastEvening = today, lastReview = today) } }
     }
 
     private fun posted(title: String): Notification? = shadowOf(notifications).allNotifications
@@ -85,10 +87,19 @@ class RemindersTest {
     }
 
     @Test
+    fun eveningListsWhatIsStillDueToday() = runBlocking {
+        app.settings.update { it.copy(eveningTime = java.time.LocalTime.MIDNIGHT, lastEvening = null) }
+        dao.insert(Item(title = "Óraterv nyomtatása", deadlineDate = java.time.LocalDate.now()))
+        Reminders.fire(app)
+        assertEquals("Még ma: 1 teendő", posted("Még ma: 1 teendő")?.extras?.getString(Notification.EXTRA_TITLE))
+    }
+
+    @Test
     fun mutedShowsNothing() = runBlocking {
-        app.settings.update { it.copy(muteUntil = java.time.LocalDateTime.MAX) }
-        val id = dao.insert(Item(title = "Csendben", remindAt = Instant.now().minusSeconds(60)))
+        app.settings.update { it.copy(muteUntil = java.time.LocalDateTime.MAX, eveningTime = java.time.LocalTime.MIDNIGHT, lastEvening = null) }
+        dao.insert(Item(title = "Csendben", remindAt = Instant.now().minusSeconds(60), deadlineDate = java.time.LocalDate.now()))
         Reminders.fire(app)
         assertNull(posted("Csendben"))
+        assertNull(posted("Még ma: 1 teendő"))
     }
 }

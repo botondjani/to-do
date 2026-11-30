@@ -52,7 +52,7 @@ class CaptureCardTest {
 
     @Test fun savedTapEdits() {
         var edited = false
-        show(CaptureState.Saved(saved)) { edited = true }
+        show(CaptureState.Saved(listOf(saved))) { edited = true }
         shot("capture-saved")
         rule.onNodeWithText("Emailek kiküldése").performClick()
         assertTrue(edited)
@@ -60,7 +60,7 @@ class CaptureCardTest {
 
     @Test @Config(qualifiers = "w390dp-h844dp-night-xhdpi")
     fun savedDark() {
-        show(CaptureState.Saved(saved))
+        show(CaptureState.Saved(listOf(saved), listOf(io.github.botondjani.todo.data.ChecklistItem(1, "Óraterv Panninak", date = LocalDate.now().plusDays(1)))))
         shot("capture-saved-dark")
     }
 }
