@@ -40,6 +40,8 @@ fun TodayScreen(
     now: LocalDateTime,
     onClick: (Item) -> Unit,
     onDone: (Item) -> Unit,
+    /** Next week's focus from the last weekly review. */
+    focus: String,
     habits: List<Habit>,
     habitDone: Map<Long, Set<LocalDate>>,
     runningHabitId: Long?,
@@ -61,12 +63,22 @@ fun TodayScreen(
     if (today == null) return
     val date = now.toLocalDate()
     val todayHabits = habits.filter { val done = habitDone[it.id].orEmpty(); it.dueToday(done, date) || date in done }
-    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty()) {
+    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty() && focus.isBlank()) {
         EmptyState(EMPTY)
         return
     }
     val byId = categories.associateBy { it.id }
     LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
+        if (focus.isNotBlank()) {
+            item(key = "focus") {
+                Text(
+                    "A hét fókusza: $focus",
+                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         if (today.isEmpty()) {
             item { Text(EMPTY, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }

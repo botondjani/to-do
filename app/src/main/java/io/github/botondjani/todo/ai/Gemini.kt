@@ -63,9 +63,14 @@ private val schema = JSONObject()
     )
     .put("required", JSONArray().put("title"))
 
-fun requestBody(prompt: String, responseSchema: JSONObject = schema): String = JSONObject()
+/** [responseSchema] null: plain text answer. */
+fun requestBody(prompt: String, responseSchema: JSONObject? = schema): String = JSONObject()
     .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
-    .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseSchema", responseSchema))
+    .apply {
+        if (responseSchema != null) {
+            put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseSchema", responseSchema))
+        }
+    }
     .toString()
 
 /** The JSON text Gemini answered with. */
@@ -130,6 +135,18 @@ fun parseSteps(body: String): List<String> {
 }
 
 fun suggestSteps(key: String, model: String, prompt: String): List<String> = parseSteps(post(key, model, requestBody(prompt, stepsSchema)))
+
+// Weekly summary text (optional)
+
+fun weekPrompt(score: Int, done: List<String>, habits: List<String>, time: List<String>): String = """
+    Írj 2–3 mondatos, tegező, magyar összefoglalót a hetemről. Legyen őszinte és rövid, ne giccses, ne használj emojit.
+    Pipák összesen: $score
+    Elvégzett teendők: ${done.joinToString("; ").ifEmpty { "(nincs)" }}
+    Szokások (kész/cél): ${habits.joinToString("; ").ifEmpty { "(nincs)" }}
+    Mért idő kategóriánként: ${time.joinToString("; ").ifEmpty { "(nincs)" }}
+""".trimIndent()
+
+fun writeSummary(key: String, model: String, prompt: String): String = answerText(post(key, model, requestBody(prompt, null))).trim()
 
 /** Blocking HTTP call; run off the main thread. */
 private fun post(key: String, model: String, body: String): String {

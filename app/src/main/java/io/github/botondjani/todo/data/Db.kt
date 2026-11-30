@@ -167,6 +167,29 @@ interface AppDao {
     @Query("UPDATE items SET milestoneId = NULL WHERE milestoneId = :milestoneId")
     suspend fun unlinkMilestone(milestoneId: Long)
 
+    // Weekly review
+
+    @Query("SELECT * FROM items")
+    fun allItems(): Flow<List<Item>>
+
+    @Query("SELECT * FROM time_sessions")
+    fun sessions(): Flow<List<TimeSession>>
+
+    @Query("SELECT * FROM weekly_reviews ORDER BY weekStart DESC")
+    fun reviews(): Flow<List<WeeklyReview>>
+
+    @Upsert
+    suspend fun upsert(review: WeeklyReview)
+
+    /** Closing the review; a best-ever score goes onto the trophy wall. */
+    @Transaction
+    suspend fun closeReview(review: WeeklyReview, previousBest: Int?, today: LocalDate) {
+        upsert(review)
+        if (review.score > 0 && (previousBest == null || review.score > previousBest)) {
+            insert(Achievement(type = AchievementType.RECORD, date = today, title = "Legjobb hét: ${review.score} pipa"))
+        }
+    }
+
     // Timer
 
     @Query("SELECT * FROM time_sessions WHERE endedAt IS NULL LIMIT 1")
@@ -214,10 +237,10 @@ class Converters {
 @Database(
     entities = [
         Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class,
-        Goal::class, Milestone::class, Achievement::class,
+        Goal::class, Milestone::class, Achievement::class, WeeklyReview::class,
     ],
-    version = 6,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+    version = 7,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

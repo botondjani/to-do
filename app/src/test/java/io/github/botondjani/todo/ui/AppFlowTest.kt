@@ -101,6 +101,11 @@ class AppFlowTest {
             dao.upsert(Item(title = "Futócipő vásárlás", priority = 1, durationMinutes = 60))
             dao.upsert(Item(title = "Fogorvos", scheduledAt = today.atTime(23, 30)))
             dao.upsert(Item(title = "NFC-s edzésindító", type = ItemType.IDEA))
+            dao.upsert(Item(title = "Számlák rendezése", categoryId = 2, status = io.github.botondjani.todo.data.ItemStatus.DONE, completedAt = java.time.Instant.now()))
+            dao.upsert(io.github.botondjani.todo.data.Habit(1, "Edzés", frequency = io.github.botondjani.todo.data.Frequency.WEEKLY, timesPerWeek = 3))
+            dao.toggleHabit(1, today)
+            (rule.activity.application as App).settings.update { it.copy(reviewDay = today.dayOfWeek) }
+            dao.upsert(io.github.botondjani.todo.data.TimeSession(itemId = 1, startedAt = java.time.Instant.now().minusSeconds(5400), endedAt = java.time.Instant.now()))
         }
         waitFor("Emailek kiküldése")
         shot("today-$mode")
@@ -109,6 +114,10 @@ class AppFlowTest {
         rule.onNodeWithText("Összes").performClick()
         waitFor("Pitch deck átnézése")
         shot("all-$mode")
+        rule.onNodeWithContentDescription("Menü").performClick()
+        rule.onNodeWithText("Heti összegzés").performClick()
+        waitFor("1. Elvégezve (1)")
+        shot("review-$mode")
         rule.onNodeWithContentDescription("Menü").performClick()
         rule.onNodeWithText("Beállítások").performClick()
         waitFor("Csendes órák")

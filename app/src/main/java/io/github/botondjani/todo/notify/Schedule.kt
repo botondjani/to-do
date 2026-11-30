@@ -1,6 +1,7 @@
 package io.github.botondjani.todo.notify
 
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.nextReviewAt
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -34,6 +35,10 @@ data class NotifySettings(
     val night: QuietHours = QuietHours(true, LocalTime.of(22, 0), LocalTime.of(7, 0)),
     val work: QuietHours = QuietHours(false, LocalTime.of(9, 0), LocalTime.of(17, 0), weekdaysOnly = true),
     val lastMorning: LocalDate? = null,
+    /** Weekly review reminder (default Sunday 18:00). */
+    val reviewDay: DayOfWeek = DayOfWeek.SUNDAY,
+    val reviewTime: LocalTime = LocalTime.of(18, 0),
+    val lastReview: LocalDate? = null,
 )
 
 /** First moment at or after [at] when notifications may sound. [LocalDateTime.MAX] if muted until turned on. */
@@ -61,7 +66,7 @@ fun nextAlarm(items: List<Item>, s: NotifySettings, now: LocalDateTime, zone: Zo
         .filter { it > today || (it == today && !todayDone) }
         .minOrNull()
     val candidates = items.mapNotNull { it.remindAt?.atZone(zone)?.toLocalDateTime() } +
-        listOfNotNull(morningDate?.atTime(MORNING))
+        listOfNotNull(morningDate?.atTime(MORNING), nextReviewAt(now, s.reviewDay, s.reviewTime, s.lastReview))
     val first = candidates.minOrNull() ?: return null
     return nextAllowed(maxOf(first, now), s).takeIf { it != LocalDateTime.MAX }
 }

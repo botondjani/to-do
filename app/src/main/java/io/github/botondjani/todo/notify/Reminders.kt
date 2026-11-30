@@ -16,6 +16,8 @@ import io.github.botondjani.todo.R
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemStatus
+import io.github.botondjani.todo.data.nextReviewAt
+import java.time.LocalDate
 import io.github.botondjani.todo.ui.deadlineLabel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -28,6 +30,8 @@ import java.time.ZoneId
 private const val CHANNEL = "reminders"
 private const val MORNING_GROUP = "morning"
 private const val EXTRA_ITEM = "itemId"
+private const val EXTRA_REVIEW = "review"
+private const val REVIEW_ID = -1
 
 /** One exact alarm at a time: the next reminder or morning summary. Recomputed whenever data or settings change. */
 object Reminders {
@@ -36,6 +40,8 @@ object Reminders {
 
     suspend fun schedule(context: Context) = lock.withLock {
         val app = context.applicationContext as App
+        // Baseline for the weekly review: never fire one that passed before install.
+        if (app.settings.current().lastReview == null) app.settings.update { it.copy(lastReview = LocalDate.now()) }
         val zone = ZoneId.systemDefault()
         val next = nextAlarm(app.db.dao().openTodosNow(), app.settings.current(), LocalDateTime.now(), zone)
         val alarms = context.getSystemService(AlarmManager::class.java)
@@ -68,6 +74,11 @@ object Reminders {
                 morning.forEach { post(context, it, categories[it.categoryId], MORNING_GROUP) }
                 if (morning.size > 1) postMorningSummary(context, morning)
                 app.settings.update { it.copy(lastMorning = today) }
+            }
+            val review = nextReviewAt(now, settings.reviewDay, settings.reviewTime, settings.lastReview)
+            if (review <= now) {
+                postReview(context)
+                app.settings.update { it.copy(lastReview = review.toLocalDate()) }
             }
         }
         schedule(context)
@@ -125,6 +136,25 @@ object Reminders {
             .build()
         context.getSystemService(NotificationManager::class.java).notify(0, notification)
     }
+
+    private fun postReview(context: Context) {
+        if (!canNotify(context)) return
+        val open = PendingIntent.getActivity(
+            context, REVIEW_ID,
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_REVIEW, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Heti összegzés")
+            .setContentText("Öt perc, és tiszta a jövő hét.")
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(REVIEW_ID, notification)
+    }
+
+    fun isReview(intent: Intent?) = intent?.getBooleanExtra(EXTRA_REVIEW, false) == true
 
     private fun openItem(context: Context, itemId: Long): PendingIntent = PendingIntent.getActivity(
         context, itemId.toInt(),

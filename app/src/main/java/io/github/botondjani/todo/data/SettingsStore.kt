@@ -16,6 +16,7 @@ import io.github.botondjani.todo.notify.QuietHours
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -27,6 +28,9 @@ private object Keys {
     val muteUntil = longPreferencesKey("mute_until") // local wall clock, epoch seconds as if UTC
     val lastMorning = longPreferencesKey("last_morning")
     val calendarId = longPreferencesKey("calendar_id")
+    val reviewDay = intPreferencesKey("review_day")
+    val reviewTime = intPreferencesKey("review_time")
+    val lastReview = longPreferencesKey("last_review")
     val geminiKey = stringPreferencesKey("gemini_key") // encrypted, see Secret
     val geminiModel = stringPreferencesKey("gemini_model")
     fun on(name: String) = booleanPreferencesKey("${name}_on")
@@ -81,6 +85,9 @@ private fun Preferences.read(): NotifySettings {
         night = quiet("night", d.night),
         work = quiet("work", d.work),
         lastMorning = this[Keys.lastMorning]?.let(LocalDate::ofEpochDay),
+        reviewDay = this[Keys.reviewDay]?.let(DayOfWeek::of) ?: d.reviewDay,
+        reviewTime = this[Keys.reviewTime]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: d.reviewTime,
+        lastReview = this[Keys.lastReview]?.let(LocalDate::ofEpochDay),
     )
 }
 
@@ -96,4 +103,7 @@ private fun MutablePreferences.write(s: NotifySettings) {
         this[Keys.end(name)] = q.end.toSecondOfDay() / 60
     }
     s.lastMorning?.let { this[Keys.lastMorning] = it.toEpochDay() }
+    this[Keys.reviewDay] = s.reviewDay.value
+    this[Keys.reviewTime] = s.reviewTime.toSecondOfDay() / 60
+    s.lastReview?.let { this[Keys.lastReview] = it.toEpochDay() }
 }

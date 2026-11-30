@@ -86,6 +86,16 @@ fun SettingsScreen() {
             FilterChip(mute == LocalDateTime.MAX, onClick = { update { it.copy(muteUntil = LocalDateTime.MAX) } }, label = { Text("Bekapcsolásig") })
         }
 
+        Section("Heti összegzés")
+        Text("Ekkor szólok, hogy nézd át a hetet:", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("H", "K", "Sze", "Cs", "P", "Szo", "V").forEachIndexed { index, name ->
+                val day = java.time.DayOfWeek.of(index + 1)
+                FilterChip(s.reviewDay == day, onClick = { update { it.copy(reviewDay = day) } }, label = { Text(name) })
+            }
+        }
+        ReviewTime(s.reviewTime) { time -> update { it.copy(reviewTime = time) } }
+
         CalendarSection()
 
         GeminiSection()
@@ -219,5 +229,25 @@ private fun GeminiSection() {
         TextButton(onClick = { app.scope.launch { app.settings.setGeminiModel(modelInput) } }, enabled = modelInput != model) {
             Text("Mentés")
         }
+    }
+}
+
+@Composable
+private fun ReviewTime(time: LocalTime, onChange: (LocalTime) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    TextButton(onClick = { editing = true }) { Text(timeLabel(time)) }
+    if (editing) {
+        val state = rememberTimePickerState(time.hour, time.minute, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    onChange(LocalTime.of(state.hour, state.minute))
+                    editing = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Mégse") } },
+            text = { TimePicker(state) },
+        )
     }
 }

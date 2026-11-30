@@ -1,6 +1,7 @@
 package io.github.botondjani.todo.notify
 
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.nextReviewAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -52,12 +53,26 @@ class ScheduleTest {
         assertEquals(at(8, date = monday.plusDays(1)), nextAlarm(listOf(item), defaults, at(10), zone))
         val doneToday = defaults.copy(lastMorning = monday)
         assertEquals(at(10), nextAlarm(listOf(Item(title = "y", deadlineDate = monday)), defaults, at(10), zone))
-        assertNull(nextAlarm(listOf(Item(title = "y", deadlineDate = monday)), doneToday, at(10), zone))
+        assertEquals(at(18, date = monday.plusDays(6)), nextAlarm(listOf(Item(title = "y", deadlineDate = monday)), doneToday.copy(lastReview = monday), at(10), zone))
         val inThreeDays = Item(title = "z", deadlineDate = monday.plusDays(3))
         assertEquals(at(8, date = monday.plusDays(3)), nextAlarm(listOf(inThreeDays), doneToday, at(10), zone))
     }
 
-    @Test fun nothingToDo() = assertNull(nextAlarm(listOf(Item(title = "x")), defaults, at(10), zone))
+    @Test fun onlyTheWeeklyReviewLeft() {
+        val sunday = monday.plusDays(6)
+        assertEquals(at(18, date = sunday), nextAlarm(listOf(Item(title = "x")), defaults.copy(lastReview = monday), at(10), zone))
+    }
+
+    @Test fun reviewReminder() {
+        val sunday = monday.minusDays(1)
+        val t = LocalTime.of(18, 0)
+        // Before the first Sunday after install: the coming one.
+        assertEquals(at(18, date = monday.plusDays(6)), nextReviewAt(at(10), java.time.DayOfWeek.SUNDAY, t, monday))
+        // Missed yesterday's (phone off): due now (in the past).
+        assertEquals(at(18, date = sunday), nextReviewAt(at(10), java.time.DayOfWeek.SUNDAY, t, sunday.minusDays(7)))
+        // Sent yesterday: next week.
+        assertEquals(at(18, date = monday.plusDays(6)), nextReviewAt(at(10), java.time.DayOfWeek.SUNDAY, t, sunday))
+    }
 
     @Test fun reminderDuringNightIsDeferred() {
         val item = Item(title = "x", remindAt = at(23).toInstant(zone))

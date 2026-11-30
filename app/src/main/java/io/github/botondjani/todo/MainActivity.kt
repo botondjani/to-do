@@ -15,19 +15,26 @@ import io.github.botondjani.todo.ui.AppTheme
 class MainActivity : ComponentActivity() {
     /** Item to open in the editor (from a notification tap). */
     private val openItemId = mutableStateOf<Long?>(null)
+    private val openReview = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             openItemId.value = Reminders.itemIdFrom(intent)
+            openReview.value = Reminders.isReview(intent)
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
             }
         }
         setContent {
             AppTheme {
-                AppRoot(openItemId = openItemId.value, onItemOpened = { openItemId.value = null })
+                AppRoot(
+                    openItemId = openItemId.value,
+                    onItemOpened = { openItemId.value = null },
+                    openReview = openReview.value,
+                    onReviewOpened = { openReview.value = false },
+                )
             }
         }
     }
@@ -35,5 +42,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openItemId.value = Reminders.itemIdFrom(intent)
+        openReview.value = Reminders.isReview(intent)
     }
 }

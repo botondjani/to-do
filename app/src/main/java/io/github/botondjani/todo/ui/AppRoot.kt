@@ -53,6 +53,9 @@ import io.github.botondjani.todo.ai.suggestSteps
 import io.github.botondjani.todo.data.Goal
 import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Milestone
+import io.github.botondjani.todo.data.dueToday
+import io.github.botondjani.todo.data.weekStart
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +82,7 @@ enum class Screen(val title: String) {
     INBOX("Beérkezett"),
     HABITS("Szokások"),
     GOALS("Célok"),
+    REVIEW("Heti összegzés"),
     TROPHIES("Trófeafal"),
     IDEAS("Ötletek"),
     CATEGORIES("Kategóriák"),
@@ -95,7 +99,12 @@ private val doneMessages = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
+fun AppRoot(
+    openItemId: Long? = null,
+    onItemOpened: () -> Unit = {},
+    openReview: Boolean = false,
+    onReviewOpened: () -> Unit = {},
+) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val dao = app.db.dao()
@@ -121,6 +130,8 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
     val openGoal = goals?.firstOrNull { it.id == openGoalId }.takeIf { screen == Screen.GOALS }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
     var editingMilestone by remember { mutableStateOf<Milestone?>(null) }
+    var sharing by remember { mutableStateOf<Triple<String, String, List<ShareLine>>?>(null) }
+    val reviews by remember { dao.reviews() }.collectAsStateWithLifecycle(emptyList())
     var steps by remember { mutableStateOf(emptyList<String>()) }
     var stepsLoading by remember { mutableStateOf(false) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -204,6 +215,13 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
         }
     }
 
+    LaunchedEffect(openReview) {
+        if (openReview) {
+            screen = Screen.REVIEW
+            onReviewOpened()
+        }
+    }
+
     BackHandler(screen != Screen.TODAY) { screen = Screen.TODAY }
     BackHandler(openGoal != null) {
         openGoalId = null
@@ -254,6 +272,26 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                                 Text(openGoal?.title ?: screen.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         },
+                        actions = {
+                            val shareable = when (screen) {
+                                Screen.TODAY -> Triple(
+                                    "Ma",
+                                    now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d.", Locale.forLanguageTag("hu"))),
+                                    sorted.orEmpty().filter { isForToday(it, now) }.map { ShareLine(it.title, shareMeta(it, categories, now)) } +
+                                        habits.orEmpty().filter { h -> habitDone[h.id].orEmpty().let { h.dueToday(it, now.toLocalDate()) || now.toLocalDate() in it } }
+                                            .map { ShareLine(it.title, frequencyLabel(it), done = now.toLocalDate() in habitDone[it.id].orEmpty()) },
+                                )
+                                Screen.ALL -> Triple(
+                                    categories.firstOrNull { it.id == filter }?.name ?: "Összes",
+                                    now.format(DateTimeFormatter.ofPattern("yyyy. MMMM d.", Locale.forLanguageTag("hu"))),
+                                    sorted.orEmpty().filter { filter == null || it.categoryId == filter }.map { ShareLine(it.title, shareMeta(it, categories, now)) },
+                                )
+                                else -> null
+                            }
+                            if (shareable != null) {
+                                IconButton(onClick = { sharing = shareable }) { Icon(Icons.Default.Share, contentDescription = "Megosztás képként") }
+                            }
+                        },
                         navigationIcon = {
                             if (openGoal != null) {
                                 IconButton(onClick = {
@@ -285,7 +323,7 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                         FloatingActionButton(onClick = { editingHabit = Habit() }) {
                             Icon(Icons.Default.Add, contentDescription = "Új szokás")
                         }
-                    } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES)) {
+                    } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES, Screen.REVIEW)) {
                         SmallFloatingActionButton(onClick = { editing = newItem() }) {
                             Icon(Icons.Default.Add, contentDescription = "Új elem")
                         }
@@ -316,6 +354,7 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                         now = now,
                         onClick = { editing = it },
                         onDone = ::complete,
+                        focus = reviews.firstOrNull { it.weekStart == weekStart(now.toLocalDate()).minusWeeks(1) }?.focus.orEmpty(),
                         habits = habits.orEmpty(),
                         habitDone = habitDone,
                         runningHabitId = running?.habitId,
@@ -368,6 +407,14 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                         )
                     }
                     Screen.TROPHIES -> TrophyWall(achievements)
+                    Screen.REVIEW -> ReviewScreen(
+                        categories = categories,
+                        now = now,
+                        onEditItem = { editing = it },
+                        onDoneItem = ::complete,
+                        onShare = { title, subtitle, lines -> sharing = Triple(title, subtitle, lines) },
+                        onMessage = ::message,
+                    )
                     Screen.IDEAS -> list(ideas, "Még nincs ötlet. Majd jön.", false)
                     Screen.CATEGORIES -> CategoryList(categories) { editingCategory = it }
                     Screen.SETTINGS -> SettingsScreen()
@@ -423,6 +470,8 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
             onDismiss = { editingHabit = null },
         )
     }
+
+    sharing?.let { (title, subtitle, lines) -> SharePreview(title, subtitle, lines) { sharing = null } }
 
     editingGoal?.let { goal ->
         TitleDateEditor(
@@ -486,3 +535,10 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
         )
     }
 }
+
+/** "ma 17:00 · Startupok" for the shared image. */
+private fun shareMeta(item: Item, categories: List<Category>, now: LocalDateTime): String = listOfNotNull(
+    item.scheduledAt?.let { deadlineLabel(it.toLocalDate(), it.toLocalTime(), now.toLocalDate()) },
+    item.deadlineDate?.let { "határidő: " + deadlineLabel(it, item.deadlineTime, now.toLocalDate()) },
+    categories.firstOrNull { it.id == item.categoryId }?.name,
+).joinToString(" · ")

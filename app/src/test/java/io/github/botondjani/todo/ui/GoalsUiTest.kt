@@ -68,6 +68,20 @@ class GoalsUiTest {
         shot("goal-dark")
     }
 
+    @Test fun shareCard() {
+        rule.setContent {
+            AppTheme {
+                Surface {
+                    ShareCard(
+                        "Ma", "hétfő, november 30.",
+                        listOf(ShareLine("Emailek kiküldése", "ma · Startupok"), ShareLine("Edzés", "Heti 3×", done = true)),
+                    )
+                }
+            }
+        }
+        shot("share-card")
+    }
+
     @Test fun listAndTrophies() {
         rule.setContent {
             AppTheme {
