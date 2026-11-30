@@ -62,6 +62,77 @@ interface AppDao {
 
     @Delete
     suspend fun deleteCategory(category: Category)
+
+    // Habits
+
+    @Query("SELECT * FROM habits ORDER BY createdAt")
+    fun habits(): Flow<List<Habit>>
+
+    @Query("SELECT * FROM habit_logs")
+    fun habitLogs(): Flow<List<HabitLog>>
+
+    @Upsert
+    suspend fun upsert(habit: Habit)
+
+    @Transaction
+    suspend fun delete(habit: Habit) {
+        deleteLogs(habit.id)
+        deleteSessions(habit.id)
+        deleteHabit(habit)
+    }
+
+    @Delete
+    suspend fun deleteHabit(habit: Habit)
+
+    @Query("DELETE FROM habit_logs WHERE habitId = :habitId")
+    suspend fun deleteLogs(habitId: Long)
+
+    @Query("DELETE FROM time_sessions WHERE habitId = :habitId")
+    suspend fun deleteSessions(habitId: Long)
+
+    @Insert
+    suspend fun insert(log: HabitLog)
+
+    @Query("DELETE FROM habit_logs WHERE habitId = :habitId AND date = :date")
+    suspend fun deleteLogs(habitId: Long, date: LocalDate): Int
+
+    /** Pipálás: done today ↔ not done. */
+    @Transaction
+    suspend fun toggleHabit(habitId: Long, date: LocalDate) {
+        if (deleteLogs(habitId, date) == 0) insert(HabitLog(habitId = habitId, date = date))
+    }
+
+    // Timer
+
+    @Query("SELECT * FROM time_sessions WHERE endedAt IS NULL LIMIT 1")
+    fun runningSession(): Flow<TimeSession?>
+
+    @Query("SELECT * FROM time_sessions WHERE endedAt IS NULL LIMIT 1")
+    suspend fun runningSessionNow(): TimeSession?
+
+    @Insert
+    suspend fun insert(session: TimeSession)
+
+    @Upsert
+    suspend fun upsert(session: TimeSession)
+
+    @Query("SELECT itemId, SUM(endedAt - startedAt) / 1000 AS seconds FROM time_sessions WHERE itemId IS NOT NULL AND endedAt IS NOT NULL GROUP BY itemId")
+    fun itemTimes(): Flow<List<ItemTime>>
+
+    /** One timer at a time: starting stops the running one. */
+    @Transaction
+    suspend fun startTimer(itemId: Long?, habitId: Long?, now: Instant, today: LocalDate) {
+        stopTimer(now, today)
+        insert(TimeSession(itemId = itemId, habitId = habitId, startedAt = now))
+    }
+
+    /** A stopped habit timer counts as done today, with the measured time. */
+    @Transaction
+    suspend fun stopTimer(now: Instant, today: LocalDate) {
+        val session = runningSessionNow() ?: return
+        upsert(session.copy(endedAt = now))
+        session.habitId?.let { insert(HabitLog(habitId = it, date = today, seconds = (now.toEpochMilli() - session.startedAt.toEpochMilli()) / 1000)) }
+    }
 }
 
 class Converters {
@@ -75,7 +146,11 @@ class Converters {
     @TypeConverter fun toInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
 }
 
-@Database(entities = [Category::class, Item::class], version = 3, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
+@Database(
+    entities = [Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): AppDao

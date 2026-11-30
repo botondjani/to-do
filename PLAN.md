@@ -10,7 +10,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 | 3 | Értesítések | AlarmManager emlékeztetők, Kész/Később/Holnap, 3. halasztás utáni kérdés, némítás, csendes órák | Újraindítás után is megmaradnak; csendes órákban nem szól | kész, tesztelve (ütemezés, gombok, némítás); telefonon ellenőrizendő |
 | 4 | Gemini | API-kulcs (titkosítva), AI-sor, szövegből strukturált elem, automatikus kategorizálás bizonytalansági küszöbbel | Repülő módban rögzített elem net után besorolódik; kulcs nélkül minden működik | elhalasztva (a felhasználó kérésére) |
 | 5 | Naptár + Ma | CalendarContract írás/olvasás, szabad idősávok, „Ma jól megcsinálható” (max. 3) | Offline rögzített időpont is megjelenik a Google Naptárban | kész, javaslat-logika tesztelve; naptárírás telefonon ellenőrizendő |
-| 6 | Szokások + időmérő | Habit, HabitLog, gyakoriságok, heti haladás, streak, TimeSession | Streak és heti haladás (pl. 2/3) nap- és hétváltáskor is helyes | |
+| 6 | Szokások + időmérő | Habit, HabitLog, gyakoriságok, heti haladás, streak, TimeSession | Streak és heti haladás (pl. 2/3) nap- és hétváltáskor is helyes | kész, tesztelve (streak, heti haladás, időmérő); telefonon ellenőrizendő |
 | 7 | Célok | Goal → Milestone → Item, „Javasolj lépéseket” egyenkénti elfogadással, Trófeafal | Teljesített cél dátummal a Trófeafalon | |
 | 8 | Heti összegzés | Ütemezett értesítés, végigvezetett review, rekord, AI-összefoglaló, lista megosztása képként | Egy teljes review végigvihető, a kép megosztható | |
 | 9 | Helyszín | Mentett helyek (Place), geofence, háttérbeli helyhozzáférés | A „boltnál” emlékeztető megérkezéskor szól | |
@@ -31,7 +31,8 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Ütemezés:** egyetlen pontos riasztás mindig a következő eseményre; minden adat- vagy beállításváltozás újraszámolja.
 - **Legjobb hét:** kész teendők + teljesített szokásalkalmak száma.
 - **Heti N× szokás:** minden nap látszik a Ma nézetben, amíg a heti cél nincs meg.
-- **Időmérő:** egyszerre csak egy fut.
+- **Időmérő:** egyszerre csak egy fut; új indítása leállítja a futót. A futó mérés az adatbázisban él (appbezárást túléli), a fejléc alatti sávban látszik és állítható le. Teendőnél a szerkesztőből indítható, a mért idő ott látszik.
+- **Szokások:** pipálás minden szokásnál; időméréses szokásnál a leállított mérés is teljesítésnek számít (a mért idővel). Sorozat: napi → nap, adott napokon → alkalom (a kihagyott nem ütemezett nap nem töri), heti N× → hét. A mai, még nem teljesített nap/hét nem töri a sorozatot.
 - **Ismétlődő teendők:** nincsenek az MVP-ben.
 - **Helyszín:** mentett helyek listája („jelenlegi helyem mentése”), térképválasztó nélkül.
 - **Új elem a Ma nézetből:** mai határidőt kap, különben nem látszana ott.

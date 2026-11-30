@@ -18,7 +18,10 @@ import io.github.botondjani.todo.App
 import io.github.botondjani.todo.calendar.CalendarSync
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.DEFAULT_MINUTES
+import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.dueToday
+import java.time.LocalDate
 import io.github.botondjani.todo.data.Suggestion
 import io.github.botondjani.todo.data.suggest
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +40,12 @@ fun TodayScreen(
     now: LocalDateTime,
     onClick: (Item) -> Unit,
     onDone: (Item) -> Unit,
+    habits: List<Habit>,
+    habitDone: Map<Long, Set<LocalDate>>,
+    runningHabitId: Long?,
+    onHabitClick: (Habit) -> Unit,
+    onHabitToggle: (Habit) -> Unit,
+    onHabitTimer: (Habit) -> Unit,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as App
@@ -50,7 +59,9 @@ fun TodayScreen(
         }
     }
     if (today == null) return
-    if (today.isEmpty() && suggestions.isEmpty()) {
+    val date = now.toLocalDate()
+    val todayHabits = habits.filter { val done = habitDone[it.id].orEmpty(); it.dueToday(done, date) || date in done }
+    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty()) {
         EmptyState(EMPTY)
         return
     }
@@ -62,15 +73,17 @@ fun TodayScreen(
         items(today, key = { it.id }) { item ->
             ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem())
         }
-        if (suggestions.isNotEmpty()) {
-            item(key = "suggestions") {
-                Text(
-                    "Ma jól megcsinálható",
-                    Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
+        if (todayHabits.isNotEmpty()) {
+            item(key = "habits") { SectionTitle("Szokások") }
+            items(todayHabits, key = { "h${it.id}" }) { habit ->
+                HabitRow(
+                    habit, byId[habit.categoryId], habitDone[habit.id].orEmpty(), runningHabitId == habit.id,
+                    onHabitClick, onHabitToggle, onHabitTimer,
                 )
             }
+        }
+        if (suggestions.isNotEmpty()) {
+            item(key = "suggestions") { SectionTitle("Ma jól megcsinálható") }
             items(suggestions, key = { "s${it.item.id}" }) { s ->
                 ItemRow(
                     s.item, byId[s.item.categoryId], now, { onClick(s.item) }, { onDone(s.item) }, Modifier.animateItem(),
@@ -79,4 +92,14 @@ fun TodayScreen(
             }
         }
     }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
 }

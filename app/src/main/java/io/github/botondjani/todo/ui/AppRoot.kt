@@ -48,7 +48,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
 import io.github.botondjani.todo.data.AppDao
 import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.streak
+import java.time.LocalDate
 import io.github.botondjani.todo.data.ItemStatus
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.isForToday
@@ -62,6 +65,7 @@ enum class Screen(val title: String) {
     TODAY("Ma"),
     ALL("Összes"),
     INBOX("Beérkezett"),
+    HABITS("Szokások"),
     IDEAS("Ötletek"),
     CATEGORIES("Kategóriák"),
     SETTINGS("Beállítások"),
@@ -84,11 +88,17 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
     val todos by remember { dao.openTodos() }.collectAsStateWithLifecycle(null)
     val ideas by remember { dao.ideas() }.collectAsStateWithLifecycle(null)
     val categories by remember { dao.categories() }.collectAsStateWithLifecycle(emptyList())
+    val habits by remember { dao.habits() }.collectAsStateWithLifecycle(null)
+    val logs by remember { dao.habitLogs() }.collectAsStateWithLifecycle(emptyList())
+    val running by remember { dao.runningSession() }.collectAsStateWithLifecycle(null)
+    val itemTimes by remember { dao.itemTimes() }.collectAsStateWithLifecycle(emptyList())
+    val habitDone = remember(logs) { logs.groupBy { it.habitId }.mapValues { (_, l) -> l.map { it.date }.toSet() } }
 
     var screen by rememberSaveable { mutableStateOf(Screen.TODAY) }
     var filter by rememberSaveable { mutableStateOf<Long?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var editingCategory by remember { mutableStateOf<Category?>(null) }
+    var editingHabit by remember { mutableStateOf<Habit?>(null) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -113,6 +123,25 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
             upsert(item.copy(status = ItemStatus.DONE, completedAt = Instant.now()))
         }
         undoable(doneMessages.random()) { upsert(item) }
+    }
+
+    fun toggleHabit(habit: Habit) {
+        val today = LocalDate.now()
+        val done = habitDone[habit.id].orEmpty()
+        write { toggleHabit(habit.id, today) }
+        if (today !in done) {
+            val message = listOfNotNull("Pipa.", streakLabel(habit, habit.streak(done + today, today))?.let { "$it." }).joinToString(" ")
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(message, duration = SnackbarDuration.Short)
+            }
+        }
+    }
+
+    /** Start this timer, or stop it if it is the running one. */
+    fun timer(itemId: Long?, habitId: Long?) {
+        val stop = running?.let { it.itemId == itemId && it.habitId == habitId } == true
+        write { if (stop) stopTimer(Instant.now(), LocalDate.now()) else startTimer(itemId, habitId, Instant.now(), LocalDate.now()) }
     }
 
     fun newItem(): Item = when (screen) {
@@ -159,20 +188,32 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text(screen.title) },
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawer.open() } }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menü")
-                        }
-                    },
-                )
+                Column {
+                    TopAppBar(
+                        title = { Text(screen.title) },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawer.open() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Menü")
+                            }
+                        },
+                    )
+                    running?.let { session ->
+                        val title = session.habitId?.let { id -> habits?.firstOrNull { it.id == id }?.title }
+                            ?: session.itemId?.let { id -> todos?.firstOrNull { it.id == id }?.title }
+                            ?: "Időmérő"
+                        TimerBar(title, session.startedAt) { write { stopTimer(Instant.now(), LocalDate.now()) } }
+                    }
+                }
             },
             floatingActionButton = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (screen == Screen.CATEGORIES) {
                         FloatingActionButton(onClick = { editingCategory = Category(name = "", color = categoryColors.first()) }) {
                             Icon(Icons.Default.Add, contentDescription = "Új kategória")
+                        }
+                    } else if (screen == Screen.HABITS) {
+                        FloatingActionButton(onClick = { editingHabit = Habit() }) {
+                            Icon(Icons.Default.Add, contentDescription = "Új szokás")
                         }
                     } else if (screen != Screen.SETTINGS) {
                         SmallFloatingActionButton(onClick = { editing = newItem() }) {
@@ -205,12 +246,24 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                         now = now,
                         onClick = { editing = it },
                         onDone = ::complete,
+                        habits = habits.orEmpty(),
+                        habitDone = habitDone,
+                        runningHabitId = running?.habitId,
+                        onHabitClick = { editingHabit = it },
+                        onHabitToggle = ::toggleHabit,
+                        onHabitTimer = { timer(null, it.id) },
                     )
                     Screen.ALL -> Column {
                         CategoryChips(categories, filter, "Mind", { filter = it }, Modifier.padding(horizontal = 16.dp))
                         list(sorted?.filter { filter == null || it.categoryId == filter }, "Nincs itt semmi.", true)
                     }
                     Screen.INBOX -> list(sorted?.filter { it.categoryId == null }, "A Beérkezett üres. Így szép.", true)
+                    Screen.HABITS -> HabitList(
+                        habits, habitDone, categories, running?.habitId,
+                        onClick = { editingHabit = it },
+                        onToggle = ::toggleHabit,
+                        onTimer = { timer(null, it.id) },
+                    )
                     Screen.IDEAS -> list(ideas, "Még nincs ötlet. Majd jön.", false)
                     Screen.CATEGORIES -> CategoryList(categories) { editingCategory = it }
                     Screen.SETTINGS -> SettingsScreen()
@@ -237,6 +290,33 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                 null
             },
             onDismiss = { editing = null },
+            measuredSeconds = itemTimes.firstOrNull { it.itemId == item.id }?.seconds ?: 0,
+            timerRunning = running?.itemId == item.id && item.id != 0L,
+            onTimer = if (item.id != 0L && item.type == ItemType.TODO) {
+                { timer(item.id, null) }
+            } else {
+                null
+            },
+        )
+    }
+
+    editingHabit?.let { habit ->
+        HabitEditor(
+            initial = habit,
+            categories = categories,
+            onSave = {
+                write { upsert(it) }
+                editingHabit = null
+            },
+            onDelete = if (habit.id != 0L) {
+                {
+                    write { delete(habit) }
+                    editingHabit = null
+                }
+            } else {
+                null
+            },
+            onDismiss = { editingHabit = null },
         )
     }
 

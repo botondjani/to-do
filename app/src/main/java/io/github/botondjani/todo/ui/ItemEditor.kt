@@ -63,6 +63,10 @@ fun ItemEditor(
     onSave: (Item) -> Unit,
     onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
+    measuredSeconds: Long = 0,
+    timerRunning: Boolean = false,
+    /** Null: no timer (new item, idea, capture). */
+    onTimer: (() -> Unit)? = null,
 ) {
     var item by remember { mutableStateOf(initial) }
     var picker by remember { mutableStateOf<Picker?>(null) }
@@ -138,6 +142,16 @@ fun ItemEditor(
                             label = { Text(label) },
                         )
                     }
+                }
+            }
+            if (onTimer != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (measuredSeconds > 0) "Mért idő: ${durationLabel(measuredSeconds)}" else "Még nem mértél rá időt.",
+                        Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = onTimer) { Text(if (timerRunning) "Időmérő leállítása" else "Időmérő indítása") }
                 }
             }
             OutlinedTextField(
