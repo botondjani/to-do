@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 enum class ItemType { TODO, IDEA }
@@ -37,4 +38,8 @@ data class Item(
     /** Next reminder; cleared once shown. Set from the deadline time or by postponing. */
     val remindAt: Instant? = null,
     @ColumnInfo(defaultValue = "0") val postponeCount: Int = 0,
+    /** Fixed appointment ("holnap 5-kor fogorvos"); goes to the calendar. Deadlines are "-ig". */
+    val scheduledAt: LocalDateTime? = null,
+    val durationMinutes: Int? = null,
+    val calendarEventId: Long? = null,
 )

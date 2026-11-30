@@ -66,13 +66,16 @@ fun nextAlarm(items: List<Item>, s: NotifySettings, now: LocalDateTime, zone: Zo
     return nextAllowed(maxOf(first, now), s).takeIf { it != LocalDateTime.MAX }
 }
 
-fun deadlineInstant(item: Item, zone: ZoneId): Instant? =
-    item.deadlineDate?.atTime(item.deadlineTime ?: return null)?.atZone(zone)?.toInstant()
+/** Appointment time, else deadline with a time. */
+fun reminderBase(item: Item, zone: ZoneId): Instant? =
+    (item.scheduledAt ?: item.deadlineDate?.atTime(item.deadlineTime ?: return null))?.atZone(zone)?.toInstant()
 
-/** Re-arms the reminder when the deadline changed (or the item is new); past times get none. */
+/** Re-arms the reminder when the time changed (or the item is new); past times get none. */
 fun Item.withReminder(previous: Item?, now: Instant, zone: ZoneId): Item {
-    if (previous != null && previous.deadlineDate == deadlineDate && previous.deadlineTime == deadlineTime) return this
-    return copy(remindAt = deadlineInstant(this, zone)?.takeIf { it > now })
+    val same = previous != null && previous.deadlineDate == deadlineDate && previous.deadlineTime == deadlineTime &&
+        previous.scheduledAt == scheduledAt
+    if (same) return this
+    return copy(remindAt = reminderBase(this, zone)?.takeIf { it > now })
 }
 
 /** "Később" = +1 hour, "Holnap" = tomorrow 9:00. */

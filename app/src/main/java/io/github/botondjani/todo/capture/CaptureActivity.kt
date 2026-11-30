@@ -108,7 +108,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
         onType = { state = CaptureState.Editing(Item()) },
         onEdit = { saved?.let { state = CaptureState.Editing(it.item) } },
         onDiscard = {
-            saved?.let { app.scope.launch { dao.delete(it.item) } }
+            saved?.let { app.scope.launch { app.deleteItem(it.item) } }
             onClose()
         },
     )
@@ -123,7 +123,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
             },
             onDelete = if (editing.item.id != 0L) {
                 {
-                    app.scope.launch { dao.delete(editing.item) }
+                    app.scope.launch { app.deleteItem(editing.item) }
                     onClose()
                 }
             } else {

@@ -177,7 +177,7 @@ class ActionReceiver : BroadcastReceiver() {
             Action.LATER -> dao.upsert(postpone(item, now, zone, tomorrow = false))
             Action.TOMORROW -> dao.upsert(postpone(item, now, zone, tomorrow = true))
             Action.LATER_RESET -> dao.upsert(postpone(item, now, zone, tomorrow = true).copy(postponeCount = 0))
-            Action.DELETE -> dao.delete(item)
+            Action.DELETE -> app.deleteItem(item)
             Action.SPLIT -> Unit
         }
         context.getSystemService(NotificationManager::class.java).cancel(id.toInt())

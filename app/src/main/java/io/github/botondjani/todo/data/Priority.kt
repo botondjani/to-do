@@ -22,9 +22,11 @@ fun isOverdue(item: Item, now: LocalDateTime): Boolean {
     return date.atTime(item.deadlineTime ?: LocalTime.MAX) < now
 }
 
-/** Today screen: due today or overdue. */
-fun isForToday(item: Item, now: LocalDateTime): Boolean =
-    item.deadlineDate?.let { it <= now.toLocalDate() } ?: false
+/** Today screen: due today or overdue, or an appointment today (or a missed one). */
+fun isForToday(item: Item, now: LocalDateTime): Boolean {
+    val today = now.toLocalDate()
+    return item.deadlineDate?.let { it <= today } == true || item.scheduledAt?.let { it.toLocalDate() <= today } == true
+}
 
 fun List<Item>.sortedForDisplay(now: LocalDateTime): List<Item> = sortedWith(
     compareByDescending<Item> { displayedPriority(it, now) }

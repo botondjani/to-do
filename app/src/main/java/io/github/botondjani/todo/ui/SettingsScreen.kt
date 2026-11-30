@@ -32,6 +32,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
+import io.github.botondjani.todo.calendar.CalendarInfo
+import io.github.botondjani.todo.calendar.CalendarSync
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
 import io.github.botondjani.todo.notify.NotifySettings
 import io.github.botondjani.todo.notify.QuietHours
 import kotlinx.coroutines.launch
@@ -77,6 +82,8 @@ fun SettingsScreen() {
             )
             FilterChip(mute == LocalDateTime.MAX, onClick = { update { it.copy(muteUntil = LocalDateTime.MAX) } }, label = { Text("Bekapcsolásig") })
         }
+
+        CalendarSection()
 
         Section("Csendes órák")
         QuietRow("Éjjel", s.night) { q -> update { it.copy(night = q) } }
@@ -132,4 +139,39 @@ private fun NotificationPermission() {
     Section("Értesítések")
     Text("Most nem tudok szólni, nincs engedélyem.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Button(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Engedélyezés") }
+}
+
+@Composable
+private fun CalendarSection() {
+    val context = LocalContext.current
+    val app = context.applicationContext as App
+    var granted by remember { mutableStateOf(CalendarSync.granted(context)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        granted = CalendarSync.granted(context)
+        if (granted) app.scope.launch { CalendarSync.sync(context, app.db.dao().openTodosNow()) }
+    }
+    Section("Naptár")
+    if (!granted) {
+        Text(
+            "Az időpontos teendők a naptáradba kerülnek, és a szabad idődből javaslok a Ma nézetben.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(onClick = { launcher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)) }) {
+            Text("Naptár engedélyezése")
+        }
+        return
+    }
+    val calendars by produceState(emptyList<CalendarInfo>()) { value = withContext(Dispatchers.IO) { CalendarSync.calendars(context) } }
+    val chosen by remember { app.settings.calendar }.collectAsStateWithLifecycle(null)
+    val target = calendars.firstOrNull { it.id == chosen } ?: calendars.firstOrNull { it.primary } ?: calendars.firstOrNull()
+    Text("Ide kerülnek az időpontok:", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        calendars.forEach { calendar ->
+            FilterChip(
+                selected = calendar.id == target?.id,
+                onClick = { app.scope.launch { app.settings.setCalendarId(calendar.id) } },
+                label = { Text(calendar.name) },
+            )
+        }
+    }
 }

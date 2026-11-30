@@ -2,6 +2,7 @@ package io.github.botondjani.todo.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -63,8 +65,7 @@ fun ItemEditor(
     onDismiss: () -> Unit,
 ) {
     var item by remember { mutableStateOf(initial) }
-    var pickDate by remember { mutableStateOf(false) }
-    var pickTime by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf<Picker?>(null) }
     val focus = remember { FocusRequester() }
     val today = LocalDate.now()
 
@@ -109,16 +110,32 @@ fun ItemEditor(
                         ) { Text("$priority") }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(
-                        onClick = { pickDate = true },
+                        onClick = { picker = Picker.DEADLINE_DATE },
                         label = { Text(item.deadlineDate?.let { "Határidő: ${dateLabel(it, today)}" } ?: "Határidő") },
-                        leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) },
                     )
                     if (item.deadlineDate != null) {
                         AssistChip(
-                            onClick = { pickTime = true },
+                            onClick = { picker = Picker.DEADLINE_TIME },
                             label = { Text(item.deadlineTime?.let(::timeLabel) ?: "Óra") },
+                        )
+                    }
+                    AssistChip(
+                        onClick = { picker = Picker.APPOINTMENT_DATE },
+                        label = {
+                            Text(item.scheduledAt?.let { "Időpont: ${deadlineLabel(it.toLocalDate(), it.toLocalTime(), today)}" } ?: "Időpont (naptárba)")
+                        },
+                        leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) },
+                    )
+                }
+                Label("Becsült idő")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(null to "–", 15 to "15 p", 30 to "30 p", 60 to "1 ó", 120 to "2 ó").forEach { (minutes, label) ->
+                        FilterChip(
+                            selected = item.durationMinutes == minutes,
+                            onClick = { item = item.copy(durationMinutes = minutes) },
+                            label = { Text(label) },
                         )
                     }
                 }
@@ -135,7 +152,11 @@ fun ItemEditor(
                 Button(
                     onClick = {
                         val trimmed = item.copy(title = item.title.trim(), note = item.note.trim())
-                        val clean = if (trimmed.type == ItemType.IDEA) trimmed.copy(deadlineDate = null, deadlineTime = null) else trimmed
+                        val clean = if (trimmed.type == ItemType.IDEA) {
+                            trimmed.copy(deadlineDate = null, deadlineTime = null, scheduledAt = null)
+                        } else {
+                            trimmed
+                        }
                         onSave(clean.withReminder(initial.takeIf { it.id != 0L }, Instant.now(), ZoneId.systemDefault()))
                     },
                     enabled = item.title.isNotBlank(),
@@ -146,49 +167,62 @@ fun ItemEditor(
 
     LaunchedEffect(Unit) { if (initial.id == 0L) focus.requestFocus() }
 
-    if (pickDate) {
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = (item.deadlineDate ?: today).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-        )
-        DatePickerDialog(
-            onDismissRequest = { pickDate = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val date = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                    item = item.copy(deadlineDate = date, deadlineTime = date?.let { item.deadlineTime })
-                    pickDate = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    item = item.copy(deadlineDate = null, deadlineTime = null)
-                    pickDate = false
-                }) { Text("Nincs határidő") }
-            },
-        ) { DatePicker(state) }
-    }
-
-    if (pickTime) {
-        val initialTime = item.deadlineTime ?: LocalTime.of(9, 0)
-        val state = rememberTimePickerState(initialTime.hour, initialTime.minute, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { pickTime = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    item = item.copy(deadlineTime = LocalTime.of(state.hour, state.minute))
-                    pickTime = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    item = item.copy(deadlineTime = null)
-                    pickTime = false
-                }) { Text("Nincs óra") }
-            },
-            text = { TimePicker(state) },
-        )
+    when (val current = picker) {
+        Picker.DEADLINE_DATE, Picker.APPOINTMENT_DATE -> {
+            val deadline = current == Picker.DEADLINE_DATE
+            val initialDate = (if (deadline) item.deadlineDate else item.scheduledAt?.toLocalDate()) ?: today
+            val state = rememberDatePickerState(initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+            DatePickerDialog(
+                onDismissRequest = { picker = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val date = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+                        if (deadline) {
+                            item = item.copy(deadlineDate = date, deadlineTime = date?.let { item.deadlineTime })
+                            picker = null
+                        } else {
+                            item = item.copy(scheduledAt = date?.atTime(item.scheduledAt?.toLocalTime() ?: LocalTime.of(9, 0)))
+                            picker = if (date != null) Picker.APPOINTMENT_TIME else null
+                        }
+                    }) { Text("OK") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        item = if (deadline) item.copy(deadlineDate = null, deadlineTime = null) else item.copy(scheduledAt = null)
+                        picker = null
+                    }) { Text(if (deadline) "Nincs határidő" else "Nincs időpont") }
+                },
+            ) { DatePicker(state) }
+        }
+        Picker.DEADLINE_TIME, Picker.APPOINTMENT_TIME -> {
+            val deadline = current == Picker.DEADLINE_TIME
+            val initialTime = (if (deadline) item.deadlineTime else item.scheduledAt?.toLocalTime()) ?: LocalTime.of(9, 0)
+            val state = rememberTimePickerState(initialTime.hour, initialTime.minute, is24Hour = true)
+            AlertDialog(
+                onDismissRequest = { picker = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val time = LocalTime.of(state.hour, state.minute)
+                        item = if (deadline) item.copy(deadlineTime = time) else item.copy(scheduledAt = item.scheduledAt?.toLocalDate()?.atTime(time))
+                        picker = null
+                    }) { Text("OK") }
+                },
+                dismissButton = {
+                    if (deadline) {
+                        TextButton(onClick = {
+                            item = item.copy(deadlineTime = null)
+                            picker = null
+                        }) { Text("Nincs óra") }
+                    }
+                },
+                text = { TimePicker(state) },
+            )
+        }
+        null -> Unit
     }
 }
+
+private enum class Picker { DEADLINE_DATE, DEADLINE_TIME, APPOINTMENT_DATE, APPOINTMENT_TIME }
 
 @Composable
 private fun Label(text: String) {

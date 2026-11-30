@@ -9,7 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -89,6 +93,7 @@ fun ItemRow(
     onClick: () -> Unit,
     onDone: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    hint: String? = null,
 ) {
     var done by remember(item.id) { mutableStateOf(false) }
     val alpha by animateFloatAsState(if (done) 0.4f else 1f, tween(200), label = "done")
@@ -111,6 +116,7 @@ fun ItemRow(
                 textDecoration = if (done) TextDecoration.LineThrough else null,
             )
             ItemMeta(item, category, now)
+            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (onDone != null) {
             Checkbox(
@@ -130,7 +136,7 @@ fun ItemRow(
 /** Priority (todos only) · category · deadline, in one small line. */
 @Composable
 fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
-    if (item.type != ItemType.TODO && category == null) return
+    if (item.type != ItemType.TODO && category == null) return // ideas: only the category
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(color = muted)) {
@@ -146,6 +152,10 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
             if (category != null) {
                 CategoryDot(category)
                 Text(category.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            item.scheduledAt?.let { at ->
+                Icon(Icons.Default.DateRange, contentDescription = "Időpont", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(deadlineLabel(at.toLocalDate(), at.toLocalTime(), now.toLocalDate()), color = MaterialTheme.colorScheme.primary)
             }
             item.deadlineDate?.let { date ->
                 Text(

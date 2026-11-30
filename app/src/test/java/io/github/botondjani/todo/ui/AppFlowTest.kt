@@ -98,7 +98,8 @@ class AppFlowTest {
             dao.upsert(Item(title = "Számla befizetése", priority = 2, deadlineDate = today.minusDays(1)))
             dao.upsert(Item(title = "Rendrakás", categoryId = 2, priority = 2, deadlineDate = today, deadlineTime = LocalTime.of(18, 0)))
             dao.upsert(Item(title = "Pitch deck átnézése", categoryId = 1, priority = 4, deadlineDate = today.plusDays(2)))
-            dao.upsert(Item(title = "Futócipő vásárlás", priority = 1))
+            dao.upsert(Item(title = "Futócipő vásárlás", priority = 1, durationMinutes = 60))
+            dao.upsert(Item(title = "Fogorvos", scheduledAt = today.atTime(23, 30)))
             dao.upsert(Item(title = "NFC-s edzésindító", type = ItemType.IDEA))
         }
         waitFor("Emailek kiküldése")

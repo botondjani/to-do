@@ -79,6 +79,11 @@ class ScheduleTest {
         assertNull(item.remindAt)
     }
 
+    @Test fun appointmentGetsReminder() {
+        val item = Item(title = "x", scheduledAt = at(17)).withReminder(null, at(10).toInstant(zone), zone)
+        assertEquals(at(17).toInstant(zone), item.remindAt)
+    }
+
     @Test fun postponing() {
         val item = Item(title = "x")
         val later = postpone(item, at(10), zone, tomorrow = false)

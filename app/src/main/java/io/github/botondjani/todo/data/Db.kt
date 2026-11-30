@@ -14,7 +14,9 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneOffset
 
 @Dao
 interface AppDao {
@@ -35,6 +37,9 @@ interface AppDao {
 
     @Insert
     suspend fun insert(item: Item): Long
+
+    @Query("UPDATE items SET calendarEventId = :eventId WHERE id = :id")
+    suspend fun setCalendarEventId(id: Long, eventId: Long?)
 
     @Delete
     suspend fun delete(item: Item)
@@ -64,11 +69,13 @@ class Converters {
     @TypeConverter fun toDate(value: Long?): LocalDate? = value?.let(LocalDate::ofEpochDay)
     @TypeConverter fun fromTime(value: LocalTime?): Int? = value?.toSecondOfDay()
     @TypeConverter fun toTime(value: Int?): LocalTime? = value?.let { LocalTime.ofSecondOfDay(it.toLong()) }
+    @TypeConverter fun fromDateTime(value: LocalDateTime?): Long? = value?.toEpochSecond(ZoneOffset.UTC)
+    @TypeConverter fun toDateTime(value: Long?): LocalDateTime? = value?.let { LocalDateTime.ofEpochSecond(it, 0, ZoneOffset.UTC) }
     @TypeConverter fun fromInstant(value: Instant?): Long? = value?.toEpochMilli()
     @TypeConverter fun toInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
 }
 
-@Database(entities = [Category::class, Item::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(entities = [Category::class, Item::class], version = 3, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): AppDao

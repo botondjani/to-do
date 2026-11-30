@@ -2,7 +2,9 @@ package io.github.botondjani.todo
 
 import android.app.Application
 import androidx.room.Room
+import io.github.botondjani.todo.calendar.CalendarSync
 import io.github.botondjani.todo.data.AppDatabase
+import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.SettingsStore
 import io.github.botondjani.todo.notify.Reminders
 import kotlinx.coroutines.CoroutineScope
@@ -25,5 +27,15 @@ class App : Application() {
         scope.launch {
             combine(db.dao().openTodos(), settings.notify) { _, _ -> }.collect { Reminders.schedule(this@App) }
         }
+        // Appointments follow the todos into the calendar (also when the calendar choice changes).
+        scope.launch {
+            combine(db.dao().openTodos(), settings.calendar) { items, _ -> items }.collect { CalendarSync.sync(this@App, it) }
+        }
+    }
+
+    /** Deleting also removes the todo's calendar event. */
+    suspend fun deleteItem(item: Item) {
+        db.dao().delete(item)
+        item.calendarEventId?.let { CalendarSync.delete(this, it) }
     }
 }

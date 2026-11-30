@@ -23,16 +23,16 @@ class ParserTest {
 
     private val cases = listOf(
         Parsed("Emailek kiküldése", TODO, 1, null, d(12, 4)) to "a startupok alatt új teendő, emailek kiküldése péntekig",
-        Parsed("Fogorvos", date = d(12, 1), time = t(17)) to "holnap 5-kor fogorvos",
+        Parsed("Fogorvos", date = d(12, 1), time = t(17), scheduled = true) to "holnap 5-kor fogorvos",
         Parsed("Számla befizetése", priority = 4, date = d(12, 1)) to "fontos: számla befizetése holnapig",
         Parsed("Rendrakás") to "rendrakás",
         Parsed("NFC-s edzésindító", IDEA) to "ötlet NFC-s edzésindító",
         Parsed("Megtanulni vitorlázni", IDEA) to "majd egyszer megtanulni vitorlázni",
-        Parsed("Prezentáció", categoryId = 3, date = d(12, 1), time = t(9)) to "munkához: prezentáció kedden 9-kor",
-        Parsed("Futás", categoryId = 4, date = d(12, 5), time = t(7)) to "edzés kategória futás szombaton reggel 7-kor",
-        Parsed("Hívd fel anyát", date = d(11, 30), time = t(20)) to "este 8-kor hívd fel anyát",
-        Parsed("Kávé", date = d(12, 1), time = t(8)) to "reggel 8-kor kávé",
-        Parsed("Tárgyalás", date = d(11, 30), time = t(16, 30)) to "fél 5-kor tárgyalás",
+        Parsed("Prezentáció", categoryId = 3, date = d(12, 1), time = t(9), scheduled = true) to "munkához: prezentáció kedden 9-kor",
+        Parsed("Futás", categoryId = 4, date = d(12, 5), time = t(7), scheduled = true) to "edzés kategória futás szombaton reggel 7-kor",
+        Parsed("Hívd fel anyát", date = d(11, 30), time = t(20), scheduled = true) to "este 8-kor hívd fel anyát",
+        Parsed("Kávé", date = d(12, 1), time = t(8), scheduled = true) to "reggel 8-kor kávé",
+        Parsed("Tárgyalás", date = d(11, 30), time = t(16, 30), scheduled = true) to "fél 5-kor tárgyalás",
         Parsed("Ajándékok", date = d(12, 15)) to "december 15-ig ajándékok",
         Parsed("Adóbevallás", date = d(1, 10, 2027)) to "jan. 10-én adóbevallás",
         Parsed("Születésnap", date = d(12, 11)) to "jövő pénteken születésnap",
@@ -44,34 +44,37 @@ class ParserTest {
         Parsed("Úszóedzés", categoryId = 5) to "balatonman 2027 alá úszóedzés",
         Parsed("Biciklijavítás", date = d(12, 5)) to "hétvégén biciklijavítás",
         Parsed("Fodrász", date = d(12, 7)) to "jövő héten fodrász",
-        Parsed("Orvos", date = d(12, 2), time = t(10)) to "holnapután 10-kor orvos",
-        Parsed("Ebéd Petivel", date = d(11, 30), time = t(12)) to "délben ebéd Petivel",
-        Parsed("Edzés", categoryId = 4, date = d(11, 30), time = t(17)) to "ötkor edzés",
+        Parsed("Orvos", date = d(12, 2), time = t(10), scheduled = true) to "holnapután 10-kor orvos",
+        Parsed("Ebéd Petivel", date = d(11, 30), time = t(12), scheduled = true) to "délben ebéd Petivel",
+        Parsed("Edzés", categoryId = 4, date = d(11, 30), time = t(17), scheduled = true) to "ötkor edzés",
         Parsed("Hívjam fel a bankot", date = d(12, 1)) to "emlékeztess hogy hívjam fel a bankot holnap",
         Parsed("Jelentés megírása", categoryId = 3, date = d(12, 3)) to "új feladat a munka alatt jelentés megírása csütörtökig",
         Parsed("Kiküldeni az ajánlatot", date = d(12, 4)) to "péntekig kell kiküldeni az ajánlatot",
-        Parsed("Jóga", date = d(11, 30), time = t(17, 30)) to "17:30-kor jóga",
-        Parsed("Megbeszélés", date = d(11, 30), time = t(17)) to "17 órakor megbeszélés",
+        Parsed("Jóga", date = d(11, 30), time = t(17, 30), scheduled = true) to "17:30-kor jóga",
+        Parsed("Megbeszélés", date = d(11, 30), time = t(17), scheduled = true) to "17 órakor megbeszélés",
         Parsed("Csomag átvétele", date = d(12, 3)) to "3 nap múlva csomag átvétele",
         Parsed("Fogorvos", date = d(12, 7)) to "egy hét múlva fogorvos",
         Parsed("Tej, kenyér, tojás") to "tej, kenyér, tojás",
         Parsed("Családi ebéd", date = d(12, 6)) to "vasárnap családi ebéd",
         Parsed("Heti tervezés", date = d(12, 7)) to "hétfőn heti tervezés",
         Parsed("Leadni a pályázatot", date = d(11, 30)) to "ma estig leadni a pályázatot",
-        Parsed("Fogadóóra", date = d(12, 2), time = t(15)) to "szerdán délután 3-kor fogadóóra",
+        Parsed("Fogadóóra", date = d(12, 2), time = t(15), scheduled = true) to "szerdán délután 3-kor fogadóóra",
         Parsed("Befektetői email", categoryId = 1) to "a startupokhoz: befektetői email",
         Parsed("Pitch deck átnézése", priority = 4) to "Pitch deck átnézése fontos",
         Parsed("Majális", date = d(5, 1, 2027)) to "május 1-jén majális",
-        Parsed("Interjú", date = d(11, 30), time = t(11)) to "tizenegy órakor interjú",
-        Parsed("Repülőtér", date = d(12, 1), time = t(6)) to "kedden reggel 6-kor repülőtér",
+        Parsed("Interjú", date = d(11, 30), time = t(11), scheduled = true) to "tizenegy órakor interjú",
+        Parsed("Repülőtér", date = d(12, 1), time = t(6), scheduled = true) to "kedden reggel 6-kor repülőtér",
         Parsed("Felhívni a szerelőt") to "felhívni a szerelőt",
         Parsed("Podcast a futásról", IDEA) to "ötlet: podcast a futásról",
         Parsed("Holnap", date = d(12, 1)) to "holnap",
         Parsed("Landing oldal", categoryId = 1) to "projekt startupok: landing oldal",
-        Parsed("Hívd fel Marcit", date = d(11, 30), time = t(17)) to "hívd fel Marcit 5-kor",
+        Parsed("Hívd fel Marcit", date = d(11, 30), time = t(17), scheduled = true) to "hívd fel Marcit 5-kor",
         Parsed("Útlevél", date = d(2, 3, 2027)) to "február 3-ig útlevél",
-        Parsed("Standup", categoryId = 3, date = d(12, 1), time = t(8, 15)) to "8:15-kor standup a munka alatt",
+        Parsed("Standup", categoryId = 3, date = d(12, 1), time = t(8, 15), scheduled = true) to "8:15-kor standup a munka alatt",
         Parsed("Polc felrakása", priority = 2) to "nem sürgős: polc felrakása",
+        Parsed("Számla", date = d(12, 1), time = t(17)) to "holnap 5-ig számla",
+        Parsed("Pályázat", date = d(12, 3), time = t(12)) to "csütörtökig 12-ig pályázat",
+        Parsed("Bevásárlás", date = d(11, 30), time = t(18)) to "ma 18-ig bevásárlás",
     )
 
     @Test
@@ -84,6 +87,14 @@ class ParserTest {
         val rate = 1.0 - failures.size.toDouble() / cases.size
         println("Parser: ${cases.size - failures.size}/${cases.size} (${(rate * 100).toInt()}%)")
         assertTrue("${cases.size} cases, rate $rate", cases.size >= 50 && rate >= 0.9)
+    }
+
+    @Test
+    fun appointmentGoesToScheduledDeadlineStays() {
+        val appointment = parse("holnap 5-kor fogorvos", categories, now).toItem()
+        assertTrue(appointment.scheduledAt == d(12, 1).atTime(17, 0) && appointment.deadlineDate == null)
+        val deadline = parse("holnap 5-ig számla", categories, now).toItem()
+        assertTrue(deadline.scheduledAt == null && deadline.deadlineTime == t(17))
     }
 
     @Test

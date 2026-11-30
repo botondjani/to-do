@@ -16,16 +16,20 @@ data class Parsed(
     val priority: Int? = null,
     val date: LocalDate? = null,
     val time: LocalTime? = null,
+    /** Time without "-ig": an appointment, not a deadline. */
+    val scheduled: Boolean = false,
 ) {
     fun toItem(): Item {
         val todo = type == ItemType.TODO
+        val appointment = todo && scheduled && date != null && time != null
         return Item(
             type = type,
             title = title,
             categoryId = categoryId,
             priority = priority ?: 3,
-            deadlineDate = date.takeIf { todo },
-            deadlineTime = time.takeIf { todo && date != null },
+            deadlineDate = date.takeIf { todo && !appointment },
+            deadlineTime = time.takeIf { todo && !appointment && date != null },
+            scheduledAt = if (appointment) date!!.atTime(time) else null,
         )
     }
 }
@@ -41,7 +45,7 @@ private val numberWords = mapOf(
     "nyolc" to 8, "kilenc" to 9, "tíz" to 10, "tizenegy" to 11, "tizenkettő" to 12,
 )
 private val dayToken = Regex("""^(\d{1,2})(-\p{L}+)?$""")
-private val timeToken = Regex("""^(\d{1,2})(?::(\d{2}))?(-?(kor|ra|re|órakor|órára))?$""")
+private val timeToken = Regex("""^(\d{1,2})(?::(\d{2}))?(-?(kor|ra|re|ig|órakor|órára))?$""")
 private val categorySuffixes = setOf(
     "", "i", "ba", "be", "ban", "ben", "ra", "re", "ról", "ről", "hoz", "hez", "höz", "nak", "nek", "nál", "nél",
     "on", "en", "ön", "n", "ok", "ek", "ök", "k", "os", "es", "ös", "as", "ként", "ig", "val", "vel", "ból", "ből",
@@ -127,8 +131,12 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime): Parsed 
 
     // Date
     var date: LocalDate? = null
+    var until = false // "-ig": a deadline
     fun setDate(d: LocalDate, vararg indices: Int) {
-        if (date == null) date = d
+        if (date == null) {
+            date = d
+            until = indices.any { words[it].endsWith("ig") }
+        }
         use(*indices)
     }
     for (i in words.indices) {
@@ -201,6 +209,7 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime): Parsed 
         if (partIndex != null) indices += partIndex
         if (hour in 1..11 && (part in pmWords || (part == null && hour <= 7 && w != "délben"))) hour += 12
         time = LocalTime.of(hour, minute)
+        if (w.endsWith("ig")) until = true
         use(*indices.toIntArray())
     }
     if (time != null && date == null) date = if (time > now.toLocalTime()) today else today.plusDays(1)
@@ -217,6 +226,7 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime): Parsed 
         priority = priority,
         date = date,
         time = time,
+        scheduled = time != null && !until,
     )
 }
 

@@ -8,8 +8,8 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 | 1 | Teendők | Room (Category, Item), teendők és ötletek létrehozása/szerkesztése, kategóriák, Beérkezett, Összes (szűrés), Ötletek, szöveges bevitel, megjelenített prioritás, kész-animáció | Prioritásszámítás unit tesztelve; 20 teendő felvihető, szerkeszthető | kész – telefonon ellenőrizendő |
 | 2 | Hang offline | **Először teszt: magyar offline beszédfelismerés a telefonon.** Beszédfelismerés, szabályalapú értelmező, gyorskártya, lebegő mikrofon, widget, gyorsbeállítás-csempe | Zárolt képernyőről 2 mozdulat a mentésig; az értelmező ≥ 90% egy 50 mondatos magyar tesztkészleten | értelmező 50/50 ✓; hang, widget, csempe telefonon ellenőrizendő |
 | 3 | Értesítések | AlarmManager emlékeztetők, Kész/Később/Holnap, 3. halasztás utáni kérdés, némítás, csendes órák | Újraindítás után is megmaradnak; csendes órákban nem szól | kész, tesztelve (ütemezés, gombok, némítás); telefonon ellenőrizendő |
-| 4 | Gemini | API-kulcs (titkosítva), AI-sor, szövegből strukturált elem, automatikus kategorizálás bizonytalansági küszöbbel | Repülő módban rögzített elem net után besorolódik; kulcs nélkül minden működik | |
-| 5 | Naptár + Ma | CalendarContract írás/olvasás, szabad idősávok, „Ma jól megcsinálható” (max. 3) | Offline rögzített időpont is megjelenik a Google Naptárban | |
+| 4 | Gemini | API-kulcs (titkosítva), AI-sor, szövegből strukturált elem, automatikus kategorizálás bizonytalansági küszöbbel | Repülő módban rögzített elem net után besorolódik; kulcs nélkül minden működik | elhalasztva (a felhasználó kérésére) |
+| 5 | Naptár + Ma | CalendarContract írás/olvasás, szabad idősávok, „Ma jól megcsinálható” (max. 3) | Offline rögzített időpont is megjelenik a Google Naptárban | kész, javaslat-logika tesztelve; naptárírás telefonon ellenőrizendő |
 | 6 | Szokások + időmérő | Habit, HabitLog, gyakoriságok, heti haladás, streak, TimeSession | Streak és heti haladás (pl. 2/3) nap- és hétváltáskor is helyes | |
 | 7 | Célok | Goal → Milestone → Item, „Javasolj lépéseket” egyenkénti elfogadással, Trófeafal | Teljesített cél dátummal a Trófeafalon | |
 | 8 | Heti összegzés | Ütemezett értesítés, végigvezetett review, rekord, AI-összefoglaló, lista megosztása képként | Egy teljes review végigvihető, a kép megosztható | |
@@ -20,7 +20,9 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Hang:** mindig az Android beszédfelismerője ír le; a kész szöveget kapja meg a Gemini strukturálásra (online), offline a szabályalapú értelmező. Egy rögzítési folyamat.
 - **Gyorskártya:** azonnali mentés a szabályalapú értelmezéssel; a Gemini eredménye utólag frissíti a mezőket.
 - **Emlékeztetők:** AlarmManager (`USE_EXACT_ALARM`); WorkManager csak az AI-sorra és a heti összegzésre.
-- **Naptár:** csak app → naptár irány; az esemény emlékeztető nélkül kerül be, csak az app értesít.
+- **Naptár:** csak app → naptár irány; az esemény emlékeztető nélkül kerül be, csak az app értesít. Választható naptár (alap: elsődleges). Kész teendő eseménye marad, törölté törlődik.
+- **Határidő vs. időpont:** „-ig” = határidő („péntekig”, „holnap 5-ig”); óra „-ig” nélkül = konkrét időpont, naptárba megy („holnap 5-kor fogorvos”); csak dátum = határidő. Az emlékeztető az időpontnál szól.
+- **Ma jól megcsinálható:** a mai szabad idő (most → csendes éjjel kezdete, alap 22:00, mínusz foglalt naptáresemények); max. 3 teendő, ami még nincs a Ma listán, prioritás szerint, ha belefér a becsült ideje (alap 30 perc); a javaslatok nem fedik egymást.
 - **Prioritás:** alapérték 3. A növelés nem halmozódik: ≤ 3 nap +1, ≤ 1 nap +2, lejárt = 5, max. 5.
 - **Csak határidős teendő:** a határidő napján reggel 8-kor egy összesítő értesítés.
 - **Később** = +1 óra; **Holnap** = holnap 9:00. A halasztás csak az emlékeztetőt viszi odébb, a határidőt nem.

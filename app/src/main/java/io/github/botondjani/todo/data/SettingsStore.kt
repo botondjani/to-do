@@ -23,6 +23,7 @@ private val Context.dataStore by preferencesDataStore("settings")
 private object Keys {
     val muteUntil = longPreferencesKey("mute_until") // local wall clock, epoch seconds as if UTC
     val lastMorning = longPreferencesKey("last_morning")
+    val calendarId = longPreferencesKey("calendar_id")
     fun on(name: String) = booleanPreferencesKey("${name}_on")
     fun start(name: String) = intPreferencesKey("${name}_start") // minute of day
     fun end(name: String) = intPreferencesKey("${name}_end")
@@ -35,6 +36,15 @@ class SettingsStore(private val context: Context) {
 
     suspend fun update(change: (NotifySettings) -> NotifySettings) {
         context.dataStore.edit { it.write(change(it.read())) }
+    }
+
+    /** Calendar for appointments; null = the primary one. */
+    val calendar: Flow<Long?> = context.dataStore.data.map { it[Keys.calendarId] }
+
+    suspend fun calendarId(): Long? = calendar.first()
+
+    suspend fun setCalendarId(id: Long) {
+        context.dataStore.edit { it[Keys.calendarId] = id }
     }
 }
 

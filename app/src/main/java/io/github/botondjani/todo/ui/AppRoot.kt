@@ -198,7 +198,14 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
                     )
                 }
                 when (screen) {
-                    Screen.TODAY -> list(sorted?.filter { isForToday(it, now) }, "Ma nincs teendő. Élvezd.", true)
+                    Screen.TODAY -> TodayScreen(
+                        today = sorted?.filter { isForToday(it, now) },
+                        all = sorted.orEmpty(),
+                        categories = categories,
+                        now = now,
+                        onClick = { editing = it },
+                        onDone = ::complete,
+                    )
                     Screen.ALL -> Column {
                         CategoryChips(categories, filter, "Mind", { filter = it }, Modifier.padding(horizontal = 16.dp))
                         list(sorted?.filter { filter == null || it.categoryId == filter }, "Nincs itt semmi.", true)
@@ -222,9 +229,9 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
             },
             onDelete = if (item.id != 0L) {
                 {
-                    write { delete(item) }
+                    app.scope.launch { app.deleteItem(item) }
                     editing = null
-                    undoable("Törölve.") { upsert(item) }
+                    undoable("Törölve.") { upsert(item.copy(calendarEventId = null)) }
                 }
             } else {
                 null
