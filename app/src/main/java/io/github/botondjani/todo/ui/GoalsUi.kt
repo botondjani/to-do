@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -79,16 +78,17 @@ fun GoalList(
         when {
             goals == null -> Unit
             goals.isEmpty() -> EmptyState("Még nincs nagy cél. Mi lenne az első?")
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+            else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
                 items(goals, key = { it.id }) { goal ->
                     val ms = milestones.filter { it.goalId == goal.id }
                     val its = items.filter { it.goalId == goal.id }
                     val progress = goalProgress(ms, its)
+                    Tile(onClick = { onOpen(goal) }) {
                     Column(
-                        Modifier.fillMaxWidth().clickable { onOpen(goal) }.padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        Modifier.weight(1f).padding(end = 14.dp, top = 6.dp, bottom = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(goal.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(goal.title, style = MaterialTheme.typography.titleLarge)
                         Text(
                             listOfNotNull(
                                 goal.targetDate?.format(fullDate),
@@ -99,6 +99,7 @@ fun GoalList(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth())
+                    }
                     }
                 }
             }
@@ -158,10 +159,7 @@ fun GoalDetail(
         milestones.forEach { milestone ->
             item(key = "m${milestone.id}") {
                 val done = milestone.completedAt != null
-                Row(
-                    Modifier.fillMaxWidth().clickable { onEditMilestone(milestone) }.heightIn(min = 52.dp).padding(start = 20.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Tile(onClick = { onEditMilestone(milestone) }, Modifier.padding(top = 8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             milestone.title,
@@ -172,7 +170,7 @@ fun GoalDetail(
                             Text(it.format(fullDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Checkbox(checked = done, onCheckedChange = { onToggleMilestone(milestone) })
+                    CheckCircle(checked = done, onCheckedChange = { onToggleMilestone(milestone) })
                 }
             }
             item(key = "mi${milestone.id}") {
@@ -212,7 +210,7 @@ fun GoalDetail(
             }
         }
         item(key = "complete") {
-            OutlinedButton(onClick = onComplete, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Button(onClick = onComplete, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text("Cél teljesítve")
             }
         }
@@ -229,7 +227,7 @@ fun TrophyWall(achievements: List<Achievement>?) {
     LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
         items(achievements, key = { it.id }) { a ->
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-                Text(a.title, style = MaterialTheme.typography.titleMedium)
+                Text(a.title, style = MaterialTheme.typography.titleLarge)
                 Text(
                     "${if (a.type == AchievementType.GOAL) "Nagy cél" else "Rekord"} · ${a.date.format(fullDate)}",
                     style = MaterialTheme.typography.bodySmall,

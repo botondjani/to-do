@@ -4,7 +4,7 @@ Natív Android to-do app (teendők, szokások, nagy célok), hang az első rögz
 Spec: `SPEC.md`. Építési terv, fázisok, döntések: `PLAN.md`. Mindig az aktuális fázison dolgozz, ne előre.
 
 ## Stack
-- Kotlin + Jetpack Compose (Material 3, dinamikus színek), AGP 9 (beépített Kotlin)
+- Kotlin + Jetpack Compose (Material 3, saját színséma), AGP 9 (beépített Kotlin)
 - Room, DataStore, WorkManager, AlarmManager (pontos emlékeztetők), Glance (widget), TileService
 - Gemini REST (Flash-Lite), csak opcionálisan; nélküle minden működik
 - minSdk 31, compileSdk 37.2, targetSdk 36
@@ -17,6 +17,11 @@ Spec: `SPEC.md`. Építési terv, fázisok, döntések: `PLAN.md`. Mindig az akt
 - Minden adat Roomban; adatbázis-változás csak Room migrációval (exportált séma).
 - Ami netet kér (AI), az WorkManager-sorba kerül; a felület soha nem vár rá.
 - Ha valami nem egyértelmű, kérdezz, ne találgass.
+
+## Dizájn
+- Tinta + papír + egy erős narancs kiemelőszín (`ui/Theme.kt`). Narancs kitöltésen tinta szöveg (fehér nem éri el az AA-t); narancs szöveg világosban a sötétebb `primary`.
+- Betűk: Bricolage Grotesque (címek, `titleLarge` és felette), Manrope (minden más). OFL licenc: `licenses/`.
+- Listasor = `Tile` (lekerekített csempe, 1 px keret, árnyék nélkül) + jobb oldalt `CheckCircle`. Prioritás `PriorityBadge`, a P3 (alapérték) nem látszik.
 
 ## Ellenőrzés (minden lépés után)
 1. `./gradlew testDebugUnitTest assembleRelease`

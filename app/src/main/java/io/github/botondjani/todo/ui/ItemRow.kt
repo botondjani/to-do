@@ -72,7 +72,7 @@ fun ItemList(
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
         items(items, key = { it.id }) { item ->
             ItemRow(
                 item = item,
@@ -99,16 +99,8 @@ fun ItemRow(
     var done by remember(item.id, item.status) { mutableStateOf(item.status == ItemStatus.DONE) }
     val alpha by animateFloatAsState(if (done) 0.4f else 1f, tween(200), label = "done")
     val haptic = LocalHapticFeedback.current
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .alpha(alpha)
-            .heightIn(min = 52.dp)
-            .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Tile(onClick = onClick, modifier = modifier.alpha(alpha)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 item.title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -119,11 +111,11 @@ fun ItemRow(
             ItemMeta(item, category, now)
             hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (onDone != null) {
-            Checkbox(
+        if (onDone != null || done) {
+            CheckCircle(
                 checked = done,
                 onCheckedChange = {
-                    if (!done) {
+                    if (!done && onDone != null) {
                         done = true
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         onDone()
@@ -137,18 +129,14 @@ fun ItemRow(
 /** Priority (todos only) · category · deadline, in one small line. */
 @Composable
 fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
-    if (item.type != ItemType.TODO && category == null) return // ideas: only the category
+    val showsPriority = item.type == ItemType.TODO && displayedPriority(item, now) != 3
+    if (!showsPriority && category == null && item.deadlineDate == null && item.scheduledAt == null) return
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(color = muted)) {
             if (item.type == ItemType.TODO) {
                 val shown = displayedPriority(item, now)
-                Text(
-                    "P$shown",
-                    Modifier.semantics { contentDescription = "Prioritás $shown" },
-                    color = if (shown > item.priority) MaterialTheme.colorScheme.primary else muted,
-                    fontWeight = FontWeight.Bold,
-                )
+                if (shown != 3) PriorityBadge(shown, raised = shown > item.priority) // 3 is the default: no badge
             }
             if (category != null) {
                 CategoryDot(category)
@@ -156,7 +144,7 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
             }
             item.scheduledAt?.let { at ->
                 Icon(Icons.Default.DateRange, contentDescription = "Időpont", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(deadlineLabel(at.toLocalDate(), at.toLocalTime(), now.toLocalDate()), color = MaterialTheme.colorScheme.primary)
+                Text(deadlineLabel(at.toLocalDate(), at.toLocalTime(), now.toLocalDate()), color = MaterialTheme.colorScheme.onSurface)
             }
             item.deadlineDate?.let { date ->
                 Text(

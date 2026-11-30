@@ -55,6 +55,10 @@ import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Milestone
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import kotlinx.coroutines.Dispatchers
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.style.TextOverflow
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import io.github.botondjani.todo.data.Item
@@ -236,7 +240,20 @@ fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
             topBar = {
                 Column {
                     TopAppBar(
-                        title = { Text(openGoal?.title ?: screen.title) },
+                        title = {
+                            if (screen == Screen.TODAY) {
+                                Column {
+                                    Text(screen.title)
+                                    Text(
+                                        now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d.", Locale.forLanguageTag("hu"))),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else {
+                                Text(openGoal?.title ?: screen.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        },
                         navigationIcon = {
                             if (openGoal != null) {
                                 IconButton(onClick = {

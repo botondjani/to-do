@@ -36,7 +36,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Ismétlődő teendők:** nincsenek az MVP-ben.
 - **Helyszín:** mentett helyek listája („jelenlegi helyem mentése”), térképválasztó nélkül.
 - **Új elem a Ma nézetből:** mai határidőt kap, különben nem látszana ott.
-- **Lista:** kompakt sorok, pipa jobb oldalon, prioritás a második sorban.
+- **Lista:** minden elem külön csempe, kerek pipa jobb oldalon (egyértelmű, melyik pipa melyik elemé); prioritás kis jelvény a második sorban (P3 nem látszik, P4–5 narancs).
 - **Rögzítés:** mikrofon gomb (nagy) + szöveges „+” (kicsi) a Ma/Összes/Beérkezett/Ötletek nézeten; a hangrögzítés külön, zárolt képernyőn is megjelenő ablak.
 - **Navigáció:** oldalsó menü (a 10 nézet nem fér el alsó sávon).
 - **Nagy célok:** cél → mérföldkövek → teendők, kézzel. „Javasolj lépéseket” csak gombnyomásra, közvetlen hívás töltésjelzővel (kivétel a sor-szabály alól, mert a felhasználó vár rá); a javaslatok egyenként mérföldkőként vehetők fel. A cél teljesítése a felhasználó döntése, nem automatikus. Cél törlésekor a teendők megmaradnak, leválasztva.

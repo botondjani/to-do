@@ -93,7 +93,7 @@ fun HabitList(
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
         items(habits, key = { it.id }) { habit ->
             HabitRow(habit, byId[habit.categoryId], done[habit.id].orEmpty(), runningHabitId == habit.id, onClick, onToggle, onTimer)
         }
@@ -111,14 +111,7 @@ fun HabitRow(
     onTimer: (Habit) -> Unit,
 ) {
     val today = LocalDate.now()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onClick(habit) }
-            .heightIn(min = 52.dp)
-            .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Tile(onClick = { onClick(habit) }) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(habit.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -146,7 +139,7 @@ fun HabitRow(
                 }
             }
         }
-        Checkbox(checked = today in done, onCheckedChange = { onToggle(habit) })
+        CheckCircle(checked = today in done, onCheckedChange = { onToggle(habit) })
     }
 }
 

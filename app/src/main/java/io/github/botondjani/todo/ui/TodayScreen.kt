@@ -66,7 +66,7 @@ fun TodayScreen(
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
         if (today.isEmpty()) {
             item { Text(EMPTY, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -99,7 +99,6 @@ private fun SectionTitle(text: String) {
     Text(
         text,
         Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleLarge,
     )
 }
