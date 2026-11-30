@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ai
 
+import io.github.botondjani.todo.capture.wav
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Habit
@@ -194,11 +195,22 @@ class VoiceData(
     val checklist: List<ChecklistItem> = emptyList(),
 )
 
-fun audioPrompt(categories: List<Category>, now: LocalDateTime, knowledge: String = "", data: VoiceData = VoiceData()): String =
-    context(categories, now, knowledge) + dataLists(data, categories) + """
+/**
+ * [heard]: the transcription model's text; null: the recording itself is attached.
+ */
+fun audioPrompt(categories: List<Category>, now: LocalDateTime, knowledge: String = "", data: VoiceData = VoiceData(), heard: String? = null): String {
+    val source = if (heard == null) {
+        "A csatolt magyar hangfelvételen"
+    } else {
+        "Ezt mondtam (gépi leirat: \"$heard\"). A leiratban lehet félrehallás – a listák, a kategóriák és a nevek alapján értsd. Ebben"
+    }
+    return context(categories, now, knowledge) + dataLists(data, categories) + voiceRules(source)
+}
 
-    Te a személyes segítőm vagy. A csatolt magyar hangfelvételen új dolgokat mondok, meglévőket módosítok, törlök, kipipálok,
-    vagy kérdezek. transcript: a pontos leirat. items: a teendőim a felvételből, mindegyik külön elem
+private fun voiceRules(source: String) = """
+
+    Te a személyes segítőm vagy. $source új dolgokat mondok, meglévőket módosítok, törlök, kipipálok,
+    vagy kérdezek. transcript: a pontos leirat, helyes magyar helyesírással. items: a teendőim a felvételből, mindegyik külön elem
     (pl. „ma este ki kell nyomtatni, holnap el kell vinni” = két elem).
     Új elemek:
     - "todo" teendő; "idea" ötlet vagy „majd egyszer”; "checklist" amit egy adott reggel nem szabad otthon hagyni, el kell
@@ -248,6 +260,40 @@ fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String):
     return parseAudioAnswer(answerText(post(key, model, body)))
 }
 
+/** The structuring step after [transcribe]: same answer as [callGeminiAudio], from text. */
+fun callGeminiVoiceText(key: String, model: String, prompt: String): VoiceAnswer =
+    parseAudioAnswer(answerText(post(key, model, requestBody(prompt, audioSchema))))
+
+/** Google's speech-to-text model: hears Hungarian (and names) better than the general models. */
+const val TRANSCRIBE_MODEL = "gemini-3.5-transcribe"
+
+/** Verbatim, not "smart": smart mode would apply "töröld a…" to the transcript itself. */
+fun transcribeBody(wav: ByteArray, vocabulary: List<String>): String {
+    val config = JSONObject().put("language_codes", JSONArray().put("hu-HU"))
+    if (vocabulary.isNotEmpty()) config.put("custom_vocabulary", JSONArray(vocabulary.distinct().take(100)))
+    return JSONObject()
+        .put("model", TRANSCRIBE_MODEL)
+        .put("input", JSONArray().put(JSONObject().put("type", "audio").put("data", Base64.getEncoder().encodeToString(wav)).put("mime_type", "audio/wav")))
+        .put("generation_config", JSONObject().put("transcription_config", config))
+        .toString()
+}
+
+/** The text of an Interactions API answer (output_text, or the text blocks of its steps). */
+fun parseTranscript(body: String): String {
+    val json = JSONObject(body)
+    json.optString("output_text").takeIf { json.has("output_text") }?.let { return it.trim() }
+    val steps = json.optJSONArray("steps") ?: json.optJSONArray("outputs") ?: JSONArray()
+    return (0 until steps.length()).flatMap { i ->
+        val step = steps.getJSONObject(i)
+        val content = step.optJSONArray("content") ?: JSONArray().put(step)
+        (0 until content.length()).mapNotNull { j -> content.getJSONObject(j).optString("text").takeIf { it.isNotBlank() } }
+    }.joinToString(" ").trim()
+}
+
+/** [vocabulary]: names and words to listen for (Panni, category names…). */
+fun transcribe(key: String, wav: ByteArray, vocabulary: List<String>): String =
+    parseTranscript(request(key, URL("$API/interactions"), transcribeBody(wav, vocabulary)))
+
 fun parseAudioAnswer(text: String): VoiceAnswer {
     val json = JSONObject(text)
     val items = json.optJSONArray("items") ?: JSONArray()
@@ -270,7 +316,11 @@ fun parseAudioAnswer(text: String): VoiceAnswer {
 /** "Kulcs kipróbálása": Result with the model name on success, or a readable reason. Tests structured output too. */
 fun testKey(key: String, model: String): Result<String> = runCatching {
     parseResponse(post(key, model, requestBody("Teszt: \"holnap rendrakás\"")))
-    resolvedModel.orEmpty()
+    val general = resolvedModel.orEmpty()
+    // Half a second of silence: only checks that the speech model answers this key.
+    val speech = runCatching { transcribe(key, wav(ByteArray(16_000)), emptyList()) }
+        .fold({ "hang: $TRANSCRIBE_MODEL" }, { "hang: $general (a beszédmodell nem elérhető: ${geminiErrorText(it)})" })
+    "$general · $speech"
 }.recoverCatching { throw Exception(geminiErrorText(it)) }
 
 // Steps for a big goal (only on the user's request)

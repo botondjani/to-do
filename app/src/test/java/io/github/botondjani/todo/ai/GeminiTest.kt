@@ -118,6 +118,27 @@ class GeminiTest {
         assertTrue(answer.items.isEmpty())
     }
 
+    @Test fun speechModelGetsHungarianAndNames() {
+        val body = JSONObject(transcribeBody(ByteArray(4), listOf("Panni", "Startupok", "Panni")))
+        assertEquals(TRANSCRIBE_MODEL, body.getString("model"))
+        val config = body.getJSONObject("generation_config").getJSONObject("transcription_config")
+        assertEquals("hu-HU", config.getJSONArray("language_codes").getString(0))
+        assertEquals(2, config.getJSONArray("custom_vocabulary").length())
+        assertFalse(config.has("mode")) // verbatim: "töröld a…" must reach the assistant, not edit the transcript
+        assertEquals("audio", body.getJSONArray("input").getJSONObject(0).getString("type"))
+    }
+
+    @Test fun transcriptFromEitherAnswerShape() {
+        assertEquals("holnap Panninak", parseTranscript("""{"output_text":" holnap Panninak "}"""))
+        assertEquals("holnap Panninak", parseTranscript("""{"status":"completed","steps":[{"content":[{"type":"text","text":"holnap Panninak"}]}]}"""))
+        assertEquals("", parseTranscript("""{"status":"completed","steps":[]}"""))
+    }
+
+    @Test fun transcriptGoesIntoThePrompt() {
+        val p = audioPrompt(categories, now, "", VoiceData(), heard = "holnap panninak óraterv")
+        assertTrue(p.contains("gépi leirat: \"holnap panninak óraterv\"") && !p.contains("csatolt"))
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

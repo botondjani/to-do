@@ -57,6 +57,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Gemini hangfelvétel:** a beszédküszöb a háttérzajhoz igazodik (első 300 ms), MIC forrás (erősítéssel); a felvétel mindig a Geminihez megy, csak teljesen néma mikrofonnál áll meg.
 - **Navigáció:** alsó sáv (Ma, Összes, Szokások, Célok, Több); a „Több” csoportosított, ikonos menüt nyit (Napi / Hosszabb távon / Visszanézés / Beállítás), csak azokkal, amik nincsenek alul.
 - **Ma nézet még:** 22:00 (esti idő) után a holnap reggeli lista; a ma felírt, dátum és kategória nélküli teendők külön részben.
+- **Hangfelismerés:** előbb a `gemini-3.5-transcribe` beszédmodell (Interactions API, hu-HU, szó szerinti mód, névlista: tudás-nevek, kategóriák, helyek), utána a szöveget a Flash-Lite értelmezi. Ha a beszédmodell nem érhető el a kulccsal, a Flash-Lite hallgatja meg a felvételt (régi út). A „Kipróbálás” mindkettőt ellenőrzi.
 - **Hangos segítő (csak Gemini-vel):** a promptban a nyitott teendők és ötletek (max. 80, legújabb elöl), a szokások és a reggeli lista, id-vel. Tud: új elem, módosítás (csak a kimondott mezők), kipipálás, törlés, szokás pipálás, reggeli lista elem törlése, és kérdésre rövid választ. Minden azonnal megtörténik; a gyorskártya elhúzása visszavonja. Offline szabályokkal nincs.
 - **Szerkesztő:** alsó lap a képernyő kb. 60%-án, egysoros mezők (címke balra), a gombok fixen alul.
 - **Hangfelvétel vége:** a csend a saját beszédszinthez és a követett zajszinthez mérve (a telefon erősítése felhúzza a háttérzajt); ~1,2 s szünet után magától küld.

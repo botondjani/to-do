@@ -34,7 +34,10 @@ import io.github.botondjani.todo.ui.ItemEditor
 import io.github.botondjani.todo.ui.LocalPlaces
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.launch
+import io.github.botondjani.todo.ai.VoiceAnswer
 import io.github.botondjani.todo.ai.VoiceData
+import io.github.botondjani.todo.ai.callGeminiVoiceText
+import io.github.botondjani.todo.ai.transcribe
 import io.github.botondjani.todo.ai.applyResult
 import io.github.botondjani.todo.ai.audioPrompt
 import io.github.botondjani.todo.ai.callGeminiAudio
@@ -115,8 +118,20 @@ private fun CaptureScreen(onClose: () -> Unit) {
             val categories = dao.categories().first()
             val data = VoiceData(dao.openTodosNow() + dao.ideas().first(), dao.habits().first(), dao.checklistItems().first())
             val now = LocalDateTime.now()
+            val model = app.settings.geminiModel.first()
+            // Hungarian names and words the speech model should listen for.
+            val vocabulary = names + categories.map { it.name } + currentPlaces.map { it.name }
             val answer = runCatching {
-                withContext(Dispatchers.IO) { callGeminiAudio(key, app.settings.geminiModel.first(), wav, audioPrompt(categories, now, knowledge, data)) }
+                withContext(Dispatchers.IO) {
+                    // First the speech model (more accurate), then the general model makes sense of the text.
+                    // Without the speech model (not available for the key): the general model hears the recording itself.
+                    val heard = runCatching { transcribe(key, wav, vocabulary) }.getOrNull()
+                    when {
+                        heard == null -> callGeminiAudio(key, model, wav, audioPrompt(categories, now, knowledge, data))
+                        heard.isBlank() -> VoiceAnswer("", emptyList(), null)
+                        else -> callGeminiVoiceText(key, model, audioPrompt(categories, now, knowledge, data, heard))
+                    }
+                }
             }.getOrElse {
                 state = CaptureState.Failed(geminiErrorText(it))
                 return@LaunchedEffect
