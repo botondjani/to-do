@@ -42,6 +42,8 @@ data class NotifySettings(
     val reviewDay: DayOfWeek = DayOfWeek.SUNDAY,
     val reviewTime: LocalTime = LocalTime.of(18, 0),
     val lastReview: LocalDate? = null,
+    /** Morning checklist shows from this time until ticked. */
+    val checklistTime: LocalTime = LocalTime.of(6, 0),
 )
 
 /** First moment at or after [at] when notifications may sound. [LocalDateTime.MAX] if muted until turned on. */

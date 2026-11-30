@@ -231,9 +231,13 @@ private fun GeminiSection() {
 }
 
 @Composable
-private fun ReviewTime(time: LocalTime, onChange: (LocalTime) -> Unit) {
+private fun ReviewTime(time: LocalTime, onChange: (LocalTime) -> Unit) = TimeButton(timeLabel(time), time, onChange)
+
+/** A text button that opens a 24 h time picker. */
+@Composable
+fun TimeButton(label: String, time: LocalTime, onChange: (LocalTime) -> Unit) {
     var editing by remember { mutableStateOf(false) }
-    TextButton(onClick = { editing = true }) { Text(timeLabel(time)) }
+    TextButton(onClick = { editing = true }) { Text(label) }
     if (editing) {
         val state = rememberTimePickerState(time.hour, time.minute, is24Hour = true)
         AlertDialog(

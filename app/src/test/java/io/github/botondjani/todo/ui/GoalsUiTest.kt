@@ -68,6 +68,19 @@ class GoalsUiTest {
         shot("goal-dark")
     }
 
+    @Test fun checklistCard() {
+        rule.mainClock.autoAdvance = false // the card pulses forever
+        rule.setContent {
+            AppTheme {
+                Surface {
+                    ChecklistCard(listOf(io.github.botondjani.todo.data.ChecklistItem(1, "Kulcs", daily = true), io.github.botondjani.todo.data.ChecklistItem(2, "Edzőcucc")), {})
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(900)
+        shot("checklist-card")
+    }
+
     @Test fun shareCard() {
         rule.setContent {
             AppTheme {

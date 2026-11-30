@@ -18,6 +18,7 @@ import io.github.botondjani.todo.App
 import io.github.botondjani.todo.calendar.CalendarSync
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.DEFAULT_MINUTES
+import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.dueToday
@@ -40,6 +41,9 @@ fun TodayScreen(
     now: LocalDateTime,
     onClick: (Item) -> Unit,
     onDone: (Item) -> Unit,
+    /** Morning "ne hagyd otthon" items still to tick. */
+    checklist: List<ChecklistItem>,
+    onChecklistTick: (ChecklistItem) -> Unit,
     /** Next week's focus from the last weekly review. */
     focus: String,
     habits: List<Habit>,
@@ -63,12 +67,15 @@ fun TodayScreen(
     if (today == null) return
     val date = now.toLocalDate()
     val todayHabits = habits.filter { val done = habitDone[it.id].orEmpty(); it.dueToday(done, date) || date in done }
-    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty() && focus.isBlank()) {
+    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty()) {
         EmptyState(EMPTY)
         return
     }
     val byId = categories.associateBy { it.id }
     LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
+        if (checklist.isNotEmpty()) {
+            item(key = "checklist") { ChecklistCard(checklist, onChecklistTick) }
+        }
         if (focus.isNotBlank()) {
             item(key = "focus") {
                 Text(

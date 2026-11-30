@@ -107,6 +107,9 @@
             android:name=".location.GeofenceReceiver"
             android:exported="false" />
         <receiver
+            android:name=".notify.ChecklistReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".notify.BootReceiver"
             android:exported="true">
             <intent-filter>

@@ -1,0 +1,36 @@
+package io.github.botondjani.todo.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+/** "Ne hagyd otthon": [daily] items every morning, others only on [date]'s morning. */
+@Entity(tableName = "checklist_items")
+data class ChecklistItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val daily: Boolean = false,
+    val date: LocalDate? = null,
+)
+
+@Entity(tableName = "checklist_ticks", primaryKeys = ["itemId", "date"])
+data class ChecklistTick(val itemId: Long, val date: LocalDate)
+
+fun checklistFor(date: LocalDate, items: List<ChecklistItem>) = items.filter { it.daily || it.date == date }
+
+/** The morning being prepared: today's before the start time (at night), else tomorrow's. */
+fun checklistEditDate(now: LocalDateTime, start: LocalTime): LocalDate =
+    if (now.toLocalTime() < start) now.toLocalDate() else now.toLocalDate().plusDays(1)
+
+/** What still has to be ticked this morning; nothing before the start time. */
+fun checklistOpen(now: LocalDateTime, start: LocalTime, items: List<ChecklistItem>, ticks: List<ChecklistTick>): List<ChecklistItem> {
+    if (now.toLocalTime() < start) return emptyList()
+    val today = now.toLocalDate()
+    val done = ticks.filter { it.date == today }.map { it.itemId }.toSet()
+    return checklistFor(today, items).filter { it.id !in done }
+}
+
+fun nextChecklistAt(now: LocalDateTime, start: LocalTime): LocalDateTime =
+    now.toLocalDate().atTime(start).let { if (it > now) it else it.plusDays(1) }

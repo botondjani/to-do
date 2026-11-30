@@ -31,6 +31,7 @@ private object Keys {
     val reviewDay = intPreferencesKey("review_day")
     val reviewTime = intPreferencesKey("review_time")
     val lastReview = longPreferencesKey("last_review")
+    val checklistTime = intPreferencesKey("checklist_time")
     val geminiKey = stringPreferencesKey("gemini_key") // encrypted, see Secret
     val geminiModel = stringPreferencesKey("gemini_model")
     fun on(name: String) = booleanPreferencesKey("${name}_on")
@@ -88,6 +89,7 @@ private fun Preferences.read(): NotifySettings {
         reviewDay = this[Keys.reviewDay]?.let(DayOfWeek::of) ?: d.reviewDay,
         reviewTime = this[Keys.reviewTime]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: d.reviewTime,
         lastReview = this[Keys.lastReview]?.let(LocalDate::ofEpochDay),
+        checklistTime = this[Keys.checklistTime]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: d.checklistTime,
     )
 }
 
@@ -106,4 +108,5 @@ private fun MutablePreferences.write(s: NotifySettings) {
     this[Keys.reviewDay] = s.reviewDay.value
     this[Keys.reviewTime] = s.reviewTime.toSecondOfDay() / 60
     s.lastReview?.let { this[Keys.lastReview] = it.toEpochDay() }
+    this[Keys.checklistTime] = s.checklistTime.toSecondOfDay() / 60
 }

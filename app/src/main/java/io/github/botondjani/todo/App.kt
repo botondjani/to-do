@@ -11,6 +11,7 @@ import io.github.botondjani.todo.data.DB_NAME
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.location.Geofences
 import io.github.botondjani.todo.data.SettingsStore
+import io.github.botondjani.todo.notify.ChecklistNotifier
 import io.github.botondjani.todo.notify.Reminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +30,17 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Reminders.createChannel(this)
+        ChecklistNotifier.createChannel(this)
         // Any change to todos or notification settings re-arms the alarm.
         scope.launch {
-            combine(db.dao().openTodos(), settings.notify) { _, _ -> }.collect { Reminders.schedule(this@App) }
+            combine(db.dao().openTodos(), settings.notify, db.dao().checklistItems()) { _, _, _ -> }.collect { Reminders.schedule(this@App) }
+        }
+        // The morning checklist in the shade and on the widget follows its items, ticks and start time.
+        scope.launch {
+            combine(db.dao().checklistItems(), db.dao().checklistTicks(), settings.notify) { _, _, _ -> }.collect {
+                ChecklistNotifier.refresh(this@App)
+                TodayWidget().updateAll(this@App)
+            }
         }
         // Pending AI work runs once there is a key (WorkManager waits for the network).
         scope.launch {

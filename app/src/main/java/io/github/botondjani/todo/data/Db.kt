@@ -194,6 +194,48 @@ interface AppDao {
     @Query("SELECT * FROM items WHERE placeId = :placeId AND status = 'OPEN' AND type = 'TODO'")
     suspend fun openTodosAt(placeId: Long): List<Item>
 
+    // Morning checklist
+
+    @Query("SELECT * FROM checklist_items ORDER BY daily DESC, id")
+    fun checklistItems(): Flow<List<ChecklistItem>>
+
+    @Query("SELECT * FROM checklist_ticks")
+    fun checklistTicks(): Flow<List<ChecklistTick>>
+
+    @Insert
+    suspend fun insert(item: ChecklistItem)
+
+    @Transaction
+    suspend fun delete(item: ChecklistItem) {
+        deleteChecklistTicks(item.id)
+        deleteChecklistItem(item)
+    }
+
+    @Delete
+    suspend fun deleteChecklistItem(item: ChecklistItem)
+
+    @Query("DELETE FROM checklist_ticks WHERE itemId = :itemId")
+    suspend fun deleteChecklistTicks(itemId: Long)
+
+    @Upsert
+    suspend fun tick(tick: ChecklistTick)
+
+    @Delete
+    suspend fun untick(tick: ChecklistTick)
+
+    /** Past one-off items and old ticks are no longer needed. */
+    @Transaction
+    suspend fun pruneChecklist(today: LocalDate) {
+        prunePastItems(today)
+        pruneTicks(today)
+    }
+
+    @Query("DELETE FROM checklist_items WHERE daily = 0 AND date < :today")
+    suspend fun prunePastItems(today: LocalDate)
+
+    @Query("DELETE FROM checklist_ticks WHERE date < :today")
+    suspend fun pruneTicks(today: LocalDate)
+
     // Weekly review
 
     @Query("SELECT * FROM items")
@@ -261,15 +303,15 @@ class Converters {
     @TypeConverter fun toInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
 }
 
-const val DB_VERSION = 8
+const val DB_VERSION = 9
 
 @Database(
     entities = [
         Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class,
-        Goal::class, Milestone::class, Achievement::class, WeeklyReview::class, Place::class,
+        Goal::class, Milestone::class, Achievement::class, WeeklyReview::class, Place::class, ChecklistItem::class, ChecklistTick::class,
     ],
     version = DB_VERSION,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

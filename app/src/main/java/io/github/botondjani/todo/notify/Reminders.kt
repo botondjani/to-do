@@ -14,6 +14,7 @@ import io.github.botondjani.todo.R
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemStatus
+import io.github.botondjani.todo.data.nextChecklistAt
 import io.github.botondjani.todo.data.nextReviewAt
 import java.time.LocalDate
 import io.github.botondjani.todo.ui.deadlineLabel
@@ -41,7 +42,11 @@ object Reminders {
         // Baseline for the weekly review: never fire one that passed before install.
         if (app.settings.current().lastReview == null) app.settings.update { it.copy(lastReview = LocalDate.now()) }
         val zone = ZoneId.systemDefault()
-        val next = nextAlarm(app.db.dao().openTodosNow(), app.settings.current(), LocalDateTime.now(), zone)
+        val now = LocalDateTime.now()
+        val settings = app.settings.current()
+        // The checklist ignores quiet hours, so it isn't shifted by them.
+        val checklistAt = if (app.db.dao().checklistItems().first().isNotEmpty()) nextChecklistAt(now, settings.checklistTime) else null
+        val next = listOfNotNull(nextAlarm(app.db.dao().openTodosNow(), settings, now, zone), checklistAt).minOrNull()
         val alarms = context.getSystemService(AlarmManager::class.java)
         val pending = PendingIntent.getBroadcast(
             context, 0, Intent(context, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -86,6 +91,7 @@ object Reminders {
                 app.settings.update { it.copy(lastReview = review.toLocalDate()) }
             }
         }
+        ChecklistNotifier.refresh(context)
         schedule(context)
     }
 

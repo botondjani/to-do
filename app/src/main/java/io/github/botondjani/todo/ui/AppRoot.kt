@@ -8,6 +8,8 @@ import androidx.compose.ui.res.painterResource
 import io.github.botondjani.todo.R
 import io.github.botondjani.todo.capture.CaptureActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -55,6 +57,8 @@ import io.github.botondjani.todo.ai.suggestSteps
 import io.github.botondjani.todo.data.Goal
 import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Milestone
+import io.github.botondjani.todo.data.ChecklistTick
+import io.github.botondjani.todo.data.checklistOpen
 import io.github.botondjani.todo.data.dueToday
 import io.github.botondjani.todo.data.weekStart
 import androidx.compose.material.icons.filled.Share
@@ -80,6 +84,7 @@ import java.time.LocalDateTime
 
 enum class Screen(val title: String) {
     TODAY("Ma"),
+    CHECKLIST("Reggeli lista"),
     ALL("Összes"),
     INBOX("Beérkezett"),
     HABITS("Szokások"),
@@ -124,6 +129,9 @@ fun AppRoot(
     val goalItems by remember { dao.goalItems() }.collectAsStateWithLifecycle(emptyList())
     val achievements by remember { dao.achievements() }.collectAsStateWithLifecycle(null)
     val places by remember { dao.places() }.collectAsStateWithLifecycle(emptyList())
+    val checklist by remember { dao.checklistItems() }.collectAsStateWithLifecycle(emptyList())
+    val checklistTicks by remember { dao.checklistTicks() }.collectAsStateWithLifecycle(emptyList())
+    val notifySettings by remember { app.settings.notify }.collectAsStateWithLifecycle(null)
     val habitDone = remember(logs) { logs.groupBy { it.habitId }.mapValues { (_, l) -> l.map { it.date }.toSet() } }
 
     var screen by rememberSaveable { mutableStateOf(Screen.TODAY) }
@@ -253,7 +261,7 @@ fun AppRoot(
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(Modifier.verticalScroll(rememberScrollState())) {
                 Spacer(Modifier.height(12.dp))
                 Screen.entries.forEach { target ->
                     val inboxCount = if (target == Screen.INBOX) todos?.count { it.categoryId == null } ?: 0 else 0
@@ -345,7 +353,7 @@ fun AppRoot(
                         FloatingActionButton(onClick = { editingHabit = Habit() }) {
                             Icon(Icons.Default.Add, contentDescription = "Új szokás")
                         }
-                    } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES, Screen.REVIEW)) {
+                    } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES, Screen.REVIEW, Screen.CHECKLIST)) {
                         // Same size; typing in the bottom corner, voice above it.
                         FloatingActionButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java)) }) {
                             Icon(painterResource(R.drawable.ic_mic), contentDescription = "Hangrögzítés")
@@ -377,6 +385,8 @@ fun AppRoot(
                         now = now,
                         onClick = { editing = it },
                         onDone = ::complete,
+                        checklist = notifySettings?.let { checklistOpen(now, it.checklistTime, checklist, checklistTicks) }.orEmpty(),
+                        onChecklistTick = { item -> write { tick(ChecklistTick(item.id, now.toLocalDate())) } },
                         focus = reviews.firstOrNull { it.weekStart == weekStart(now.toLocalDate()).minusWeeks(1) }?.focus.orEmpty(),
                         habits = habits.orEmpty(),
                         habitDone = habitDone,
@@ -430,6 +440,7 @@ fun AppRoot(
                         )
                     }
                     Screen.TROPHIES -> TrophyWall(achievements)
+                    Screen.CHECKLIST -> ChecklistScreen(now, ::message)
                     Screen.REVIEW -> ReviewScreen(
                         categories = categories,
                         now = now,

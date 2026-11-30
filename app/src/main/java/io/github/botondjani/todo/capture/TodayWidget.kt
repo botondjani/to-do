@@ -40,7 +40,12 @@ import androidx.glance.text.TextStyle
 import io.github.botondjani.todo.App
 import io.github.botondjani.todo.MainActivity
 import io.github.botondjani.todo.R
+import io.github.botondjani.todo.data.ChecklistItem
+import io.github.botondjani.todo.data.ChecklistTick
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.checklistOpen
+import kotlinx.coroutines.flow.first
+import java.time.LocalDate
 import io.github.botondjani.todo.data.ItemStatus
 import io.github.botondjani.todo.data.isForToday
 import io.github.botondjani.todo.data.sortedForDisplay
@@ -60,15 +65,35 @@ class TodayWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as App
         val now = LocalDateTime.now()
-        val today = app.db.dao().openTodosNow().filter { isForToday(it, now) }.sortedForDisplay(now)
-        provideContent { GlanceTheme(colors = WidgetColors) { Content(context, today) } }
+        val dao = app.db.dao()
+        val today = dao.openTodosNow().filter { isForToday(it, now) }.sortedForDisplay(now)
+        val checklist = checklistOpen(now, app.settings.current().checklistTime, dao.checklistItems().first(), dao.checklistTicks().first())
+        provideContent { GlanceTheme(colors = WidgetColors) { Content(context, today, checklist) } }
     }
 
     @Composable
-    private fun Content(context: Context, today: List<Item>) {
+    private fun Content(context: Context, today: List<Item>, checklist: List<ChecklistItem>) {
         Column(
             GlanceModifier.fillMaxSize().cornerRadius(20.dp).background(GlanceTheme.colors.surface).padding(14.dp),
         ) {
+            if (checklist.isNotEmpty()) {
+                Column(GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(GlanceTheme.colors.primaryContainer).padding(10.dp)) {
+                    Text("Ne hagyd otthon!", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onPrimaryContainer))
+                    checklist.take(4).forEach { item ->
+                        Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                ImageProvider(R.drawable.ic_ring),
+                                contentDescription = "Megvan: ${item.title}",
+                                colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
+                                modifier = GlanceModifier.size(22.dp).clickable(actionRunCallback<ChecklistAction>(actionParametersOf(ItemKey to item.id))),
+                            )
+                            Spacer(GlanceModifier.width(8.dp))
+                            Text(item.title, maxLines = 1, style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onPrimaryContainer))
+                        }
+                    }
+                }
+                Spacer(GlanceModifier.height(8.dp))
+            }
             Text(
                 if (today.isEmpty()) "Ma" else "Ma · ${today.size} teendő",
                 style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurface),
@@ -121,6 +146,15 @@ class DoneAction : ActionCallback {
         val id = parameters[ItemKey] ?: return
         val dao = (context.applicationContext as App).db.dao()
         dao.item(id)?.let { dao.upsert(it.copy(status = ItemStatus.DONE, completedAt = Instant.now())) }
+        TodayWidget().update(context, glanceId)
+    }
+}
+
+/** Tick a checklist item from the widget. */
+class ChecklistAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[ItemKey] ?: return
+        (context.applicationContext as App).db.dao().tick(ChecklistTick(id, LocalDate.now()))
         TodayWidget().update(context, glanceId)
     }
 }
