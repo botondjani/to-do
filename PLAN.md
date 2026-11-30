@@ -7,7 +7,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 | 0 | Alap | Projekt, Compose M3 téma, üres Ma nézet, CI → aláírt APK → Pages | Az APK települ a Pages oldalról, megjelenik az üres Ma nézet | kész – telefonon ellenőrizendő |
 | 1 | Teendők | Room (Category, Item), teendők és ötletek létrehozása/szerkesztése, kategóriák, Beérkezett, Összes (szűrés), Ötletek, szöveges bevitel, megjelenített prioritás, kész-animáció | Prioritásszámítás unit tesztelve; 20 teendő felvihető, szerkeszthető | kész – telefonon ellenőrizendő |
 | 2 | Hang offline | **Először teszt: magyar offline beszédfelismerés a telefonon.** Beszédfelismerés, szabályalapú értelmező, gyorskártya, lebegő mikrofon, widget, gyorsbeállítás-csempe | Zárolt képernyőről 2 mozdulat a mentésig; az értelmező ≥ 90% egy 50 mondatos magyar tesztkészleten | értelmező 50/50 ✓; hang, widget, csempe telefonon ellenőrizendő |
-| 3 | Értesítések | AlarmManager emlékeztetők, Kész/Később/Holnap, 3. halasztás utáni kérdés, némítás, csendes órák | Újraindítás után is megmaradnak; csendes órákban nem szól | |
+| 3 | Értesítések | AlarmManager emlékeztetők, Kész/Később/Holnap, 3. halasztás utáni kérdés, némítás, csendes órák | Újraindítás után is megmaradnak; csendes órákban nem szól | kész, tesztelve (ütemezés, gombok, némítás); telefonon ellenőrizendő |
 | 4 | Gemini | API-kulcs (titkosítva), AI-sor, szövegből strukturált elem, automatikus kategorizálás bizonytalansági küszöbbel | Repülő módban rögzített elem net után besorolódik; kulcs nélkül minden működik | |
 | 5 | Naptár + Ma | CalendarContract írás/olvasás, szabad idősávok, „Ma jól megcsinálható” (max. 3) | Offline rögzített időpont is megjelenik a Google Naptárban | |
 | 6 | Szokások + időmérő | Habit, HabitLog, gyakoriságok, heti haladás, streak, TimeSession | Streak és heti haladás (pl. 2/3) nap- és hétváltáskor is helyes | |
@@ -23,7 +23,10 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Naptár:** csak app → naptár irány; az esemény emlékeztető nélkül kerül be, csak az app értesít.
 - **Prioritás:** alapérték 3. A növelés nem halmozódik: ≤ 3 nap +1, ≤ 1 nap +2, lejárt = 5, max. 5.
 - **Csak határidős teendő:** a határidő napján reggel 8-kor egy összesítő értesítés.
-- **Később** = +1 óra; **Holnap** = holnap 9:00.
+- **Később** = +1 óra; **Holnap** = holnap 9:00. A halasztás csak az emlékeztetőt viszi odébb, a határidőt nem.
+- **3. halasztás után** a következő értesítés gombjai: *Bontsd kisebbre* (megnyitja a szerkesztőt), *Későbbre* (holnap 9:00, számláló nullázva), *Töröld*.
+- **Némítás:** 1 órára / ma estig (20:00) / bekapcsolásig. Csendes órák: éjjel (alap: be, 22–7), munkaidő hétköznap (alap: ki, 9–17). Csendben esedékes értesítés a csend végén jön.
+- **Ütemezés:** egyetlen pontos riasztás mindig a következő eseményre; minden adat- vagy beállításváltozás újraszámolja.
 - **Legjobb hét:** kész teendők + teljesített szokásalkalmak száma.
 - **Heti N× szokás:** minden nap látszik a Ma nézetben, amíg a heti cél nincs meg.
 - **Időmérő:** egyszerre csak egy fut.

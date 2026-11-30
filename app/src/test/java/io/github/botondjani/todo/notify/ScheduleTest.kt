@@ -1,0 +1,91 @@
+package io.github.botondjani.todo.notify
+
+import io.github.botondjani.todo.data.Item
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneOffset
+
+class ScheduleTest {
+    private val zone = ZoneOffset.UTC
+    private val monday = LocalDate.of(2026, 11, 30)
+    private fun at(h: Int, m: Int = 0, date: LocalDate = monday) = date.atTime(h, m)
+    private val defaults = NotifySettings()
+
+    @Test fun daytimeIsAllowed() = assertEquals(at(12), nextAllowed(at(12), defaults))
+
+    @Test fun nightBeforeMidnightWaitsUntilMorning() = assertEquals(at(7, date = monday.plusDays(1)), nextAllowed(at(23), defaults))
+
+    @Test fun nightAfterMidnightWaitsUntilSeven() = assertEquals(at(7), nextAllowed(at(3), defaults))
+
+    @Test fun workHoursOnlyOnWeekdays() {
+        val s = defaults.copy(work = defaults.work.copy(on = true))
+        assertEquals(at(17), nextAllowed(at(10), s))
+        val saturday = monday.plusDays(5)
+        assertEquals(at(10, date = saturday), nextAllowed(at(10, date = saturday), s))
+    }
+
+
+    @Test fun muteEndsBeforeNight() = assertEquals(at(21, 30), nextAllowed(at(15), defaults.copy(muteUntil = at(21, 30))))
+
+    @Test fun muteIntoNightWaitsForMorning() =
+        assertEquals(at(7, date = monday.plusDays(1)), nextAllowed(at(15), defaults.copy(muteUntil = at(22, 30))))
+
+    @Test fun mutedUntilTurnedOn() = assertEquals(LocalDateTime.MAX, nextAllowed(at(15), defaults.copy(muteUntil = LocalDateTime.MAX)))
+
+    @Test fun alarmAtReminder() {
+        val item = Item(title = "x", remindAt = at(15).toInstant(zone))
+        assertEquals(at(15), nextAlarm(listOf(item), defaults, at(10), zone))
+    }
+
+    @Test fun overdueReminderRingsNow() {
+        val item = Item(title = "x", remindAt = at(9).toInstant(zone))
+        assertEquals(at(10), nextAlarm(listOf(item), defaults, at(10), zone))
+    }
+
+    @Test fun morningSummaryForDateOnlyDeadline() {
+        val item = Item(title = "x", deadlineDate = monday.plusDays(1))
+        assertEquals(at(8, date = monday.plusDays(1)), nextAlarm(listOf(item), defaults, at(10), zone))
+        val doneToday = defaults.copy(lastMorning = monday)
+        assertEquals(at(10), nextAlarm(listOf(Item(title = "y", deadlineDate = monday)), defaults, at(10), zone))
+        assertNull(nextAlarm(listOf(Item(title = "y", deadlineDate = monday)), doneToday, at(10), zone))
+        val inThreeDays = Item(title = "z", deadlineDate = monday.plusDays(3))
+        assertEquals(at(8, date = monday.plusDays(3)), nextAlarm(listOf(inThreeDays), doneToday, at(10), zone))
+    }
+
+    @Test fun nothingToDo() = assertNull(nextAlarm(listOf(Item(title = "x")), defaults, at(10), zone))
+
+    @Test fun reminderDuringNightIsDeferred() {
+        val item = Item(title = "x", remindAt = at(23).toInstant(zone))
+        assertEquals(at(7, date = monday.plusDays(1)), nextAlarm(listOf(item), defaults, at(10), zone))
+    }
+
+    @Test fun newTimedItemGetsReminder() {
+        val item = Item(title = "x", deadlineDate = monday, deadlineTime = LocalTime.of(17, 0)).withReminder(null, at(10).toInstant(zone), zone)
+        assertEquals(at(17).toInstant(zone), item.remindAt)
+    }
+
+    @Test fun unchangedDeadlineKeepsPostponedReminder() {
+        val old = Item(title = "x", deadlineDate = monday, deadlineTime = LocalTime.of(17, 0), remindAt = at(20).toInstant(zone))
+        assertEquals(old.remindAt, old.copy(title = "y").withReminder(old, at(10).toInstant(zone), zone).remindAt)
+    }
+
+    @Test fun pastDeadlineGetsNoReminder() {
+        val item = Item(title = "x", deadlineDate = monday, deadlineTime = LocalTime.of(9, 0)).withReminder(null, at(10).toInstant(zone), zone)
+        assertNull(item.remindAt)
+    }
+
+    @Test fun postponing() {
+        val item = Item(title = "x")
+        val later = postpone(item, at(10), zone, tomorrow = false)
+        assertEquals(at(11).toInstant(zone), later.remindAt)
+        val tomorrow = postpone(later, at(10), zone, tomorrow = true)
+        assertEquals(at(9, date = monday.plusDays(1)).toInstant(zone), tomorrow.remindAt)
+        assertEquals(2, tomorrow.postponeCount)
+        assertTrue(needsDecision(postpone(tomorrow, at(10), zone, false)))
+    }
+}

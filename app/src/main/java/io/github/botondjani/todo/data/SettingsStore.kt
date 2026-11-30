@@ -1,0 +1,71 @@
+package io.github.botondjani.todo.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import io.github.botondjani.todo.notify.NotifySettings
+import io.github.botondjani.todo.notify.QuietHours
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneOffset
+
+private val Context.dataStore by preferencesDataStore("settings")
+
+private object Keys {
+    val muteUntil = longPreferencesKey("mute_until") // local wall clock, epoch seconds as if UTC
+    val lastMorning = longPreferencesKey("last_morning")
+    fun on(name: String) = booleanPreferencesKey("${name}_on")
+    fun start(name: String) = intPreferencesKey("${name}_start") // minute of day
+    fun end(name: String) = intPreferencesKey("${name}_end")
+}
+
+class SettingsStore(private val context: Context) {
+    val notify: Flow<NotifySettings> = context.dataStore.data.map { it.read() }
+
+    suspend fun current(): NotifySettings = notify.first()
+
+    suspend fun update(change: (NotifySettings) -> NotifySettings) {
+        context.dataStore.edit { it.write(change(it.read())) }
+    }
+}
+
+private fun Preferences.read(): NotifySettings {
+    val d = NotifySettings()
+    fun quiet(name: String, default: QuietHours) = QuietHours(
+        on = this[Keys.on(name)] ?: default.on,
+        start = this[Keys.start(name)]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: default.start,
+        end = this[Keys.end(name)]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: default.end,
+        weekdaysOnly = default.weekdaysOnly,
+    )
+    return NotifySettings(
+        muteUntil = this[Keys.muteUntil]?.let {
+            if (it == Long.MAX_VALUE) LocalDateTime.MAX else LocalDateTime.ofEpochSecond(it, 0, ZoneOffset.UTC)
+        },
+        night = quiet("night", d.night),
+        work = quiet("work", d.work),
+        lastMorning = this[Keys.lastMorning]?.let(LocalDate::ofEpochDay),
+    )
+}
+
+private fun MutablePreferences.write(s: NotifySettings) {
+    when (val mute = s.muteUntil) {
+        null -> remove(Keys.muteUntil)
+        LocalDateTime.MAX -> this[Keys.muteUntil] = Long.MAX_VALUE
+        else -> this[Keys.muteUntil] = mute.toEpochSecond(ZoneOffset.UTC)
+    }
+    for ((name, q) in listOf("night" to s.night, "work" to s.work)) {
+        this[Keys.on(name)] = q.on
+        this[Keys.start(name)] = q.start.toSecondOfDay() / 60
+        this[Keys.end(name)] = q.end.toSecondOfDay() / 60
+    }
+    s.lastMorning?.let { this[Keys.lastMorning] = it.toEpochDay() }
+}

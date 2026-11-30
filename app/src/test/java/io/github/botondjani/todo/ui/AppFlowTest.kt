@@ -108,6 +108,13 @@ class AppFlowTest {
         rule.onNodeWithText("Összes").performClick()
         waitFor("Pitch deck átnézése")
         shot("all-$mode")
+        rule.onNodeWithContentDescription("Menü").performClick()
+        rule.onNodeWithText("Beállítások").performClick()
+        waitFor("Csendes órák")
+        shot("settings-$mode")
+        rule.onNodeWithContentDescription("Menü").performClick()
+        rule.onNodeWithText("Összes").performClick()
+        waitFor("Pitch deck átnézése")
         rule.onNodeWithText("Emailek kiküldése").performClick()
         shot("editor-$mode")
     }

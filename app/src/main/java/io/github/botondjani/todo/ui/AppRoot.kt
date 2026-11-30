@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ enum class Screen(val title: String) {
     INBOX("Beérkezett"),
     IDEAS("Ötletek"),
     CATEGORIES("Kategóriák"),
+    SETTINGS("Beállítások"),
 }
 
 private val doneMessages = listOf(
@@ -75,7 +77,7 @@ private val doneMessages = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppRoot() {
+fun AppRoot(openItemId: Long? = null, onItemOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val dao = app.db.dao()
@@ -118,6 +120,13 @@ fun AppRoot() {
         Screen.ALL -> Item(categoryId = filter)
         Screen.IDEAS -> Item(type = ItemType.IDEA)
         else -> Item()
+    }
+
+    LaunchedEffect(openItemId) {
+        if (openItemId != null) {
+            dao.item(openItemId)?.let { editing = it }
+            onItemOpened()
+        }
     }
 
     BackHandler(screen != Screen.TODAY) { screen = Screen.TODAY }
@@ -165,7 +174,7 @@ fun AppRoot() {
                         FloatingActionButton(onClick = { editingCategory = Category(name = "", color = categoryColors.first()) }) {
                             Icon(Icons.Default.Add, contentDescription = "Új kategória")
                         }
-                    } else {
+                    } else if (screen != Screen.SETTINGS) {
                         SmallFloatingActionButton(onClick = { editing = newItem() }) {
                             Icon(Icons.Default.Add, contentDescription = "Új elem")
                         }
@@ -197,6 +206,7 @@ fun AppRoot() {
                     Screen.INBOX -> list(sorted?.filter { it.categoryId == null }, "A Beérkezett üres. Így szép.", true)
                     Screen.IDEAS -> list(ideas, "Még nincs ötlet. Majd jön.", false)
                     Screen.CATEGORIES -> CategoryList(categories) { editingCategory = it }
+                    Screen.SETTINGS -> SettingsScreen()
                 }
             }
         }

@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -33,4 +34,7 @@ data class Item(
     val status: ItemStatus = ItemStatus.OPEN,
     val createdAt: Instant = Instant.now(),
     val completedAt: Instant? = null,
+    /** Next reminder; cleared once shown. Set from the deadline time or by postponing. */
+    val remindAt: Instant? = null,
+    @ColumnInfo(defaultValue = "0") val postponeCount: Int = 0,
 )

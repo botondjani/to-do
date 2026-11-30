@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -19,6 +20,12 @@ import java.time.LocalTime
 interface AppDao {
     @Query("SELECT * FROM items WHERE type = 'TODO' AND status = 'OPEN'")
     fun openTodos(): Flow<List<Item>>
+
+    @Query("SELECT * FROM items WHERE type = 'TODO' AND status = 'OPEN'")
+    suspend fun openTodosNow(): List<Item>
+
+    @Query("SELECT * FROM items WHERE id = :id")
+    suspend fun item(id: Long): Item?
 
     @Query("SELECT * FROM items WHERE type = 'IDEA' AND status = 'OPEN' ORDER BY createdAt DESC")
     fun ideas(): Flow<List<Item>>
@@ -61,7 +68,7 @@ class Converters {
     @TypeConverter fun toInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
 }
 
-@Database(entities = [Category::class, Item::class], version = 1)
+@Database(entities = [Category::class, Item::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): AppDao

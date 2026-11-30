@@ -30,7 +30,10 @@ import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.ui.AppTheme
 import io.github.botondjani.todo.ui.ItemEditor
 import kotlinx.coroutines.launch
+import io.github.botondjani.todo.notify.withReminder
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** Listen → parse → save at once → 3 s quick card (tap: edit, swipe: discard). */
 class CaptureActivity : ComponentActivity() {
@@ -76,6 +79,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
                     onResult = { text ->
                         scope.launch {
                             val item = parse(text, currentCategories, LocalDateTime.now()).toItem()
+                                .withReminder(null, Instant.now(), ZoneId.systemDefault())
                             state = CaptureState.Saved(item.copy(id = dao.insert(item)))
                         }
                     },

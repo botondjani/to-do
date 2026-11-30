@@ -46,9 +46,11 @@ import androidx.compose.ui.unit.dp
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
+import io.github.botondjani.todo.notify.withReminder
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,7 +135,8 @@ fun ItemEditor(
                 Button(
                     onClick = {
                         val trimmed = item.copy(title = item.title.trim(), note = item.note.trim())
-                        onSave(if (trimmed.type == ItemType.IDEA) trimmed.copy(deadlineDate = null, deadlineTime = null) else trimmed)
+                        val clean = if (trimmed.type == ItemType.IDEA) trimmed.copy(deadlineDate = null, deadlineTime = null) else trimmed
+                        onSave(clean.withReminder(initial.takeIf { it.id != 0L }, Instant.now(), ZoneId.systemDefault()))
                     },
                     enabled = item.title.isNotBlank(),
                 ) { Text("Mentés") }

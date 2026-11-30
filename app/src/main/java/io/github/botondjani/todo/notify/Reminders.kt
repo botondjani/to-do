@@ -1,0 +1,185 @@
+package io.github.botondjani.todo.notify
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import io.github.botondjani.todo.App
+import io.github.botondjani.todo.MainActivity
+import io.github.botondjani.todo.R
+import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.ItemStatus
+import io.github.botondjani.todo.ui.deadlineLabel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+private const val CHANNEL = "reminders"
+private const val MORNING_GROUP = "morning"
+private const val EXTRA_ITEM = "itemId"
+
+/** One exact alarm at a time: the next reminder or morning summary. Recomputed whenever data or settings change. */
+object Reminders {
+    // Serialized so a run with stale data can't finish last and cancel a needed alarm.
+    private val lock = Mutex()
+
+    suspend fun schedule(context: Context) = lock.withLock {
+        val app = context.applicationContext as App
+        val zone = ZoneId.systemDefault()
+        val next = nextAlarm(app.db.dao().openTodosNow(), app.settings.current(), LocalDateTime.now(), zone)
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val pending = PendingIntent.getBroadcast(
+            context, 0, Intent(context, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        if (next == null) {
+            alarms.cancel(pending)
+        } else {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.atZone(zone).toInstant().toEpochMilli(), pending)
+        }
+    }
+
+    /** Alarm rang: show what is due (unless quiet now), then arm the next alarm. */
+    suspend fun fire(context: Context) {
+        val app = context.applicationContext as App
+        val dao = app.db.dao()
+        val settings = app.settings.current()
+        val now = LocalDateTime.now()
+        if (nextAllowed(now, settings) == now) {
+            val items = dao.openTodosNow()
+            val categories = dao.categories().first().associateBy { it.id }
+            items.filter { it.remindAt?.let { at -> at <= Instant.now() } == true }.forEach {
+                post(context, it, categories[it.categoryId], group = null)
+                dao.upsert(it.copy(remindAt = null))
+            }
+            val today = now.toLocalDate()
+            if (now.toLocalTime() >= MORNING && (settings.lastMorning == null || settings.lastMorning < today)) {
+                val morning = morningItems(items, today)
+                morning.forEach { post(context, it, categories[it.categoryId], MORNING_GROUP) }
+                if (morning.size > 1) postMorningSummary(context, morning)
+                app.settings.update { it.copy(lastMorning = today) }
+            }
+        }
+        schedule(context)
+    }
+
+    fun createChannel(context: Context) {
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Emlékeztetők", NotificationManager.IMPORTANCE_HIGH),
+        )
+    }
+
+    private fun canNotify(context: Context) =
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun post(context: Context, item: Item, category: Category?, group: String?) {
+        if (!canNotify(context)) return
+        val decide = needsDecision(item)
+        val text = when {
+            decide -> "Már ${item.postponeCount}× halasztottad. Mi legyen vele?"
+            else -> listOfNotNull(
+                item.deadlineDate?.let { deadlineLabel(it, item.deadlineTime, LocalDateTime.now().toLocalDate()) },
+                category?.name,
+            ).joinToString(" · ")
+        }
+        val actions = if (decide) {
+            listOf(Action.SPLIT to "Bontsd kisebbre", Action.LATER_RESET to "Későbbre", Action.DELETE to "Töröld")
+        } else {
+            listOf(Action.DONE to "Kész", Action.LATER to "Később", Action.TOMORROW to "Holnap")
+        }
+        val builder = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(item.title)
+            .setContentText(text)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(openItem(context, item.id))
+        group?.let(builder::setGroup)
+        actions.forEach { (action, label) ->
+            val intent = if (action == Action.SPLIT) openItem(context, item.id) else actionIntent(context, item.id, action)
+            builder.addAction(Notification.Action.Builder(null, label, intent).build())
+        }
+        context.getSystemService(NotificationManager::class.java).notify(item.id.toInt(), builder.build())
+    }
+
+    private fun postMorningSummary(context: Context, items: List<Item>) {
+        val style = Notification.InboxStyle().also { s -> items.forEach { s.addLine(it.title) } }
+        val notification = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Ma esedékes: ${items.size}")
+            .setStyle(style)
+            .setGroup(MORNING_GROUP)
+            .setGroupSummary(true)
+            .setAutoCancel(true)
+            .setContentIntent(openItem(context, 0))
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(0, notification)
+    }
+
+    private fun openItem(context: Context, itemId: Long): PendingIntent = PendingIntent.getActivity(
+        context, itemId.toInt(),
+        Intent(context, MainActivity::class.java).putExtra(EXTRA_ITEM, itemId).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun actionIntent(context: Context, itemId: Long, action: Action): PendingIntent = PendingIntent.getBroadcast(
+        context, itemId.toInt() * 8 + action.ordinal,
+        Intent(context, ActionReceiver::class.java).setAction(action.name).putExtra(EXTRA_ITEM, itemId),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    fun itemIdFrom(intent: Intent?): Long? = intent?.getLongExtra(EXTRA_ITEM, 0L)?.takeIf { it > 0 }
+}
+
+enum class Action { DONE, LATER, TOMORROW, SPLIT, LATER_RESET, DELETE }
+
+/** Runs [block] off the main thread and keeps the receiver alive until it finishes. */
+private fun BroadcastReceiver.async(context: Context, block: suspend (App) -> Unit) {
+    val app = context.applicationContext as App
+    val pending = goAsync()
+    app.scope.launch {
+        try {
+            block(app)
+        } finally {
+            pending.finish()
+        }
+    }
+}
+
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = async(context) { Reminders.fire(context) }
+}
+
+/** Boot / app update clear alarms. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = async(context) { Reminders.schedule(context) }
+}
+
+class ActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = async(context) { app ->
+        val id = Reminders.itemIdFrom(intent) ?: return@async
+        val dao = app.db.dao()
+        val item = dao.item(id) ?: return@async
+        val now = LocalDateTime.now()
+        val zone = ZoneId.systemDefault()
+        when (Action.valueOf(intent.action ?: return@async)) {
+            Action.DONE -> dao.upsert(item.copy(status = ItemStatus.DONE, completedAt = Instant.now()))
+            Action.LATER -> dao.upsert(postpone(item, now, zone, tomorrow = false))
+            Action.TOMORROW -> dao.upsert(postpone(item, now, zone, tomorrow = true))
+            Action.LATER_RESET -> dao.upsert(postpone(item, now, zone, tomorrow = true).copy(postponeCount = 0))
+            Action.DELETE -> dao.delete(item)
+            Action.SPLIT -> Unit
+        }
+        context.getSystemService(NotificationManager::class.java).cancel(id.toInt())
+    }
+}

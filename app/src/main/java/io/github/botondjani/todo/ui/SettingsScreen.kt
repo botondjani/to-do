@@ -1,0 +1,135 @@
+package io.github.botondjani.todo.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.botondjani.todo.App
+import io.github.botondjani.todo.notify.NotifySettings
+import io.github.botondjani.todo.notify.QuietHours
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+@Composable
+fun SettingsScreen() {
+    val context = LocalContext.current
+    val app = context.applicationContext as App
+    val settings by remember { app.settings.notify }.collectAsStateWithLifecycle(null)
+    val s = settings ?: return
+    fun update(change: (NotifySettings) -> NotifySettings) {
+        app.scope.launch { app.settings.update(change) }
+    }
+
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        NotificationPermission()
+
+        Section("Némítás")
+        val now = LocalDateTime.now()
+        val mute = s.muteUntil?.takeIf { it > now }
+        Text(
+            when (mute) {
+                null -> "Szólhat."
+                LocalDateTime.MAX -> "Némítva, amíg vissza nem kapcsolod."
+                else -> "Némítva ${timeLabel(mute.toLocalTime())}-ig."
+            },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val evening = LocalDate.now().atTime(20, 0)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(mute == null, onClick = { update { it.copy(muteUntil = null) } }, label = { Text("Ki") })
+            FilterChip(false, onClick = { update { it.copy(muteUntil = now.plusHours(1)) } }, label = { Text("1 órára") })
+            FilterChip(
+                mute == evening,
+                onClick = { update { it.copy(muteUntil = if (now < evening) evening else LocalDate.now().plusDays(1).atStartOfDay()) } },
+                label = { Text("Ma estig") },
+            )
+            FilterChip(mute == LocalDateTime.MAX, onClick = { update { it.copy(muteUntil = LocalDateTime.MAX) } }, label = { Text("Bekapcsolásig") })
+        }
+
+        Section("Csendes órák")
+        QuietRow("Éjjel", s.night) { q -> update { it.copy(night = q) } }
+        QuietRow("Munkaidő (hétköznap)", s.work) { q -> update { it.copy(work = q) } }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun QuietRow(label: String, quiet: QuietHours, onChange: (QuietHours) -> Unit) {
+    var editing by remember { mutableStateOf<Boolean?>(null) } // true = start, false = end
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { editing = true }) { Text(timeLabel(quiet.start)) }
+                Text("–")
+                TextButton(onClick = { editing = false }) { Text(timeLabel(quiet.end)) }
+            }
+        }
+        Switch(checked = quiet.on, onCheckedChange = { onChange(quiet.copy(on = it)) })
+    }
+    editing?.let { start ->
+        val initial = if (start) quiet.start else quiet.end
+        val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    val time = LocalTime.of(state.hour, state.minute)
+                    onChange(if (start) quiet.copy(start = time) else quiet.copy(end = time))
+                    editing = null
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Mégse") } },
+            text = { TimePicker(state) },
+        )
+    }
+}
+
+@Composable
+private fun NotificationPermission() {
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    if (granted) return
+    Section("Értesítések")
+    Text("Most nem tudok szólni, nincs engedélyem.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Button(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Engedélyezés") }
+}
