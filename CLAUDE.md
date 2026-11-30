@@ -7,7 +7,7 @@ Spec: `SPEC.md`. Építési terv, fázisok, döntések: `PLAN.md`. Mindig az akt
 - Kotlin + Jetpack Compose (Material 3, saját színséma), AGP 9 (beépített Kotlin)
 - Room, DataStore, WorkManager, AlarmManager (pontos emlékeztetők), Glance (widget), TileService
 - Gemini REST (Flash-Lite), csak opcionálisan; nélküle minden működik
-- minSdk 31, compileSdk 37.2, targetSdk 36
+- minSdk 31, compileSdk 37.2, targetSdk 36 — Android 12-n is működnie kell (nincs POST_NOTIFICATIONS, USE_EXACT_ALARM)
 - CI: GitHub Actions → aláírt release APK → GitHub Pages letöltőoldal (`site/`), csak `main`-ről
 
 ## Szabályok
@@ -24,7 +24,7 @@ Spec: `SPEC.md`. Építési terv, fázisok, döntések: `PLAN.md`. Mindig az akt
 - Listasor = `Tile` (lekerekített csempe, 1 px keret, árnyék nélkül) + jobb oldalt `CheckCircle`. Prioritás `PriorityBadge`, a P3 (alapérték) nem látszik.
 
 ## Ellenőrzés (minden lépés után)
-1. `./gradlew testDebugUnitTest assembleRelease`
+1. `./gradlew lintDebug testDebugUnitTest assembleRelease` (Lint: 0 hiba)
 2. Üzleti logika (prioritás, értelmező, streak, időzítés) unit tesztelve.
 3. UI változásnál: a Robolectric képernyőképeket (`app/build/screenshots/`, világos + sötét, 390 dp) nézd meg.
 4. Fázis végén a `PLAN.md` „Kész, ha” feltételét ténylegesen ellenőrizd.

@@ -13,6 +13,7 @@ class CaptureTileService : TileService() {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
         } else {
             @Suppress("DEPRECATION")
+            @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated") // the PendingIntent overload only exists from API 34
             startActivityAndCollapse(intent)
         }
     }

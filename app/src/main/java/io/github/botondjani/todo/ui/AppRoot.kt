@@ -36,6 +36,8 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,7 +141,13 @@ fun AppRoot(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val now = LocalDateTime.now()
+    // Re-read on resume so "today" is right after the app sat open overnight.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose {}
+    }
+    val now = resumes.let { LocalDateTime.now() }
     val sorted = todos?.sortedForDisplay(now)
 
     fun write(block: suspend AppDao.() -> Unit) {
@@ -155,7 +163,9 @@ fun AppRoot(
     }
 
     fun complete(item: Item) {
+        val timing = running?.itemId == item.id
         write {
+            if (timing) stopTimer(Instant.now(), LocalDate.now())
             delay(350) // let the check animation play before the row leaves
             upsert(item.copy(status = ItemStatus.DONE, completedAt = Instant.now()))
         }

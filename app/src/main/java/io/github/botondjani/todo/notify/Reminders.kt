@@ -1,6 +1,5 @@
 package io.github.botondjani.todo.notify
 
-import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,7 +8,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import io.github.botondjani.todo.App
 import io.github.botondjani.todo.MainActivity
 import io.github.botondjani.todo.R
@@ -51,7 +49,13 @@ object Reminders {
         if (next == null) {
             alarms.cancel(pending)
         } else {
-            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.atZone(zone).toInstant().toEpochMilli(), pending)
+            val at = next.atZone(zone).toInstant().toEpochMilli()
+            // Exact alarms can be switched off by the user (Android 12); then a few minutes late beats not at all.
+            if (alarms.canScheduleExactAlarms()) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            } else {
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            }
         }
     }
 
@@ -70,7 +74,8 @@ object Reminders {
             }
             val today = now.toLocalDate()
             if (now.toLocalTime() >= MORNING && (settings.lastMorning == null || settings.lastMorning < today)) {
-                val morning = morningItems(items, today)
+                // Late (phone off, long quiet time): skip today's summary rather than ping in the afternoon.
+                val morning = if (now.toLocalTime() < MORNING_END) morningItems(items, today) else emptyList()
                 morning.forEach { post(context, it, categories[it.categoryId], MORNING_GROUP) }
                 if (morning.size > 1) postMorningSummary(context, morning)
                 app.settings.update { it.copy(lastMorning = today) }
@@ -90,8 +95,8 @@ object Reminders {
         )
     }
 
-    private fun canNotify(context: Context) =
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    /** Works on every API level (POST_NOTIFICATIONS only exists from Android 13). */
+    fun canNotify(context: Context) = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
     fun post(context: Context, item: Item, category: Category?, group: String?) {
         if (!canNotify(context)) return
@@ -99,7 +104,8 @@ object Reminders {
         val text = when {
             decide -> "Már ${item.postponeCount}× halasztottad. Mi legyen vele?"
             else -> listOfNotNull(
-                item.deadlineDate?.let { deadlineLabel(it, item.deadlineTime, LocalDateTime.now().toLocalDate()) },
+                item.scheduledAt?.let { deadlineLabel(it.toLocalDate(), it.toLocalTime(), LocalDateTime.now().toLocalDate()) },
+                item.deadlineDate?.let { "határidő: " + deadlineLabel(it, item.deadlineTime, LocalDateTime.now().toLocalDate()) },
                 category?.name,
             ).joinToString(" · ")
         }
@@ -192,7 +198,10 @@ class AlarmReceiver : BroadcastReceiver() {
 
 /** Boot / app update clear alarms. */
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = async(context) { Reminders.schedule(context) }
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        async(context) { Reminders.schedule(context) }
+    }
 }
 
 class ActionReceiver : BroadcastReceiver() {

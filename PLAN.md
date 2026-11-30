@@ -24,7 +24,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Határidő vs. időpont:** „-ig” = határidő („péntekig”, „holnap 5-ig”); óra „-ig” nélkül = konkrét időpont, naptárba megy („holnap 5-kor fogorvos”); csak dátum = határidő. Az emlékeztető az időpontnál szól.
 - **Ma jól megcsinálható:** a mai szabad idő (most → csendes éjjel kezdete, alap 22:00, mínusz foglalt naptáresemények); max. 3 teendő, ami még nincs a Ma listán, prioritás szerint, ha belefér a becsült ideje (alap 30 perc); a javaslatok nem fedik egymást.
 - **Prioritás:** alapérték 3. A növelés nem halmozódik: ≤ 3 nap +1, ≤ 1 nap +2, lejárt = 5, max. 5.
-- **Csak határidős teendő:** a határidő napján reggel 8-kor egy összesítő értesítés.
+- **Csak határidős teendő:** a határidő napján reggel 8-kor egy összesítő értesítés. A 8:00-s riasztás minden nap lefut (akkor is, ha nincs mit mondani), így a később felvett mai teendő nem csörög azonnal; ha 8-kor nem tudott szólni (kikapcsolt telefon, csendes óra), délig még pótolja, utána aznap kihagyja.
 - **Később** = +1 óra; **Holnap** = holnap 9:00. A halasztás csak az emlékeztetőt viszi odébb, a határidőt nem.
 - **3. halasztás után** a következő értesítés gombjai: *Bontsd kisebbre* (megnyitja a szerkesztőt), *Későbbre* (holnap 9:00, számláló nullázva), *Töröld*.
 - **Némítás:** 1 órára / ma estig (20:00) / bekapcsolásig. Csendes órák: éjjel (alap: be, 22–7), munkaidő hétköznap (alap: ki, 9–17). Csendben esedékes értesítés a csend végén jön.

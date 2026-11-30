@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
+import io.github.botondjani.todo.notify.Reminders
 import io.github.botondjani.todo.data.Backup
 import io.github.botondjani.todo.data.Place
 import io.github.botondjani.todo.location.Geofences
@@ -42,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import io.github.botondjani.todo.calendar.CalendarInfo
 import io.github.botondjani.todo.calendar.CalendarSync
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
 import io.github.botondjani.todo.notify.NotifySettings
@@ -154,14 +156,16 @@ private fun QuietRow(label: String, quiet: QuietHours, onChange: (QuietHours) ->
 @Composable
 private fun NotificationPermission() {
     val context = LocalContext.current
-    var granted by remember {
-        mutableStateOf(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
-    }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    var granted by remember { mutableStateOf(Reminders.canNotify(context)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = Reminders.canNotify(context) }
     if (granted) return
     Section("Értesítések")
     Text("Most nem tudok szólni, nincs engedélyem.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Button(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Engedélyezés") }
+    if (android.os.Build.VERSION.SDK_INT >= 33) {
+        Button(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Engedélyezés") }
+    } else {
+        Text("Kapcsold be a telefon beállításaiban: Alkalmazások → Teendők → Értesítések.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -270,6 +274,9 @@ private fun PlacesSection() {
     val refresh = {
         canUse = Geofences.canUseLocation(context)
         canWatch = Geofences.canWatch(context)
+        if (canWatch) {
+            app.scope.launch { Geofences.sync(context, Geofences.watched(app.db.dao().openTodosNow(), app.db.dao().places().first())) }
+        }
     }
     val foreground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
     val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class App : Application() {
@@ -37,8 +38,9 @@ class App : Application() {
         }
         // Arrival reminders follow the todos and the saved places.
         scope.launch {
-            combine(db.dao().openTodos(), db.dao().places()) { items, places -> items to places }
-                .collect { (items, places) -> Geofences.sync(this@App, items, places) }
+            combine(db.dao().openTodos(), db.dao().places()) { items, places -> Geofences.watched(items, places) }
+                .distinctUntilChanged()
+                .collect { Geofences.sync(this@App, it) }
         }
         // Appointments follow the todos into the calendar (also when the calendar choice changes).
         scope.launch {

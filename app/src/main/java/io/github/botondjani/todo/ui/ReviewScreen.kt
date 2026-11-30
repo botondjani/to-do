@@ -168,8 +168,10 @@ fun ReviewScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         val review = WeeklyReview(weekStart, focus.trim(), stats.score, summary)
-                        app.scope.launch { dao.closeReview(review, best, LocalDate.now()) }
-                        onMessage(if (best == null || stats.score > best) "Lezárva. Új rekord a Trófeafalon!" else "Lezárva. Jó hetet!")
+                        // Re-saving a closed week never adds a second trophy.
+                        val record = existing == null && stats.score > 0 && (best == null || stats.score > best)
+                        app.scope.launch { dao.closeReview(review, if (record) best else Int.MAX_VALUE, LocalDate.now()) }
+                        onMessage(if (record) "Lezárva. Új rekord a Trófeafalon!" else "Elmentve. Jó hetet!")
                     }) { Text(if (existing == null) "Hét lezárása" else "Mentés") }
                     OutlinedButton(onClick = { onShare("Heti összegzés", weekLabel(weekStart), reviewShareLines(stats, categories, focus)) }) {
                         Text("Megosztás")

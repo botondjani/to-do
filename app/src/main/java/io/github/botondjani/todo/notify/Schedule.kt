@@ -11,6 +11,9 @@ import java.time.ZoneId
 
 val MORNING: LocalTime = LocalTime.of(8, 0)
 
+/** After this the day's summary is skipped instead of sent late. */
+val MORNING_END: LocalTime = LocalTime.NOON
+
 data class QuietHours(val on: Boolean, val start: LocalTime, val end: LocalTime, val weekdaysOnly: Boolean = false) {
     /** End of this quiet period if [t] is inside it, else null. Handles ranges over midnight. */
     fun endIfInside(t: LocalDateTime): LocalDateTime? {
@@ -57,16 +60,14 @@ fun nextAllowed(at: LocalDateTime, s: NotifySettings): LocalDateTime {
 fun morningItems(items: List<Item>, date: LocalDate): List<Item> =
     items.filter { it.deadlineDate == date && it.deadlineTime == null && it.remindAt == null }
 
-/** When the single alarm should ring next, or null if nothing to do. */
+/** When the single alarm should ring next; null only when muted until turned back on. */
 fun nextAlarm(items: List<Item>, s: NotifySettings, now: LocalDateTime, zone: ZoneId): LocalDateTime? {
     val today = now.toLocalDate()
     val todayDone = s.lastMorning != null && s.lastMorning >= today
-    val morningDate = items.filter { it.deadlineTime == null && it.remindAt == null }
-        .mapNotNull { it.deadlineDate }
-        .filter { it > today || (it == today && !todayDone) }
-        .minOrNull()
+    // Every day at 8:00, even with nothing due: marks the day so items added later don't ping at once.
+    val morning = if (!todayDone && now.toLocalTime() < MORNING_END) today.atTime(MORNING) else today.plusDays(1).atTime(MORNING)
     val candidates = items.mapNotNull { it.remindAt?.atZone(zone)?.toLocalDateTime() } +
-        listOfNotNull(morningDate?.atTime(MORNING), nextReviewAt(now, s.reviewDay, s.reviewTime, s.lastReview))
+        listOf(morning, nextReviewAt(now, s.reviewDay, s.reviewTime, s.lastReview))
     val first = candidates.minOrNull() ?: return null
     return nextAllowed(maxOf(first, now), s).takeIf { it != LocalDateTime.MAX }
 }

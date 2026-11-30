@@ -29,6 +29,8 @@ import io.github.botondjani.todo.App
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.ui.AppTheme
 import io.github.botondjani.todo.ui.ItemEditor
+import io.github.botondjani.todo.ui.LocalPlaces
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.launch
 import io.github.botondjani.todo.notify.withReminder
 import java.time.Instant
@@ -102,6 +104,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
         }
     }
 
+    CompositionLocalProvider(LocalPlaces provides places.associateBy { it.id }) {
     CaptureCard(
         state = state,
         categories = categories,
@@ -115,6 +118,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
             onClose()
         },
     )
+    }
 
     (state as? CaptureState.Editing)?.let { editing ->
         ItemEditor(

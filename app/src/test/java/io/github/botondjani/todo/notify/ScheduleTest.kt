@@ -38,29 +38,40 @@ class ScheduleTest {
 
     @Test fun mutedUntilTurnedOn() = assertEquals(LocalDateTime.MAX, nextAllowed(at(15), defaults.copy(muteUntil = LocalDateTime.MAX)))
 
+    /** Today's 8:00 summary already handled, review set up: only the item matters. */
+    private val handled = defaults.copy(lastMorning = monday, lastReview = monday)
+
     @Test fun alarmAtReminder() {
         val item = Item(title = "x", remindAt = at(15).toInstant(zone))
-        assertEquals(at(15), nextAlarm(listOf(item), defaults, at(10), zone))
+        assertEquals(at(15), nextAlarm(listOf(item), handled, at(10), zone))
     }
 
     @Test fun overdueReminderRingsNow() {
         val item = Item(title = "x", remindAt = at(9).toInstant(zone))
-        assertEquals(at(10), nextAlarm(listOf(item), defaults, at(10), zone))
+        assertEquals(at(10), nextAlarm(listOf(item), handled, at(10), zone))
     }
 
-    @Test fun morningSummaryForDateOnlyDeadline() {
-        val item = Item(title = "x", deadlineDate = monday.plusDays(1))
-        assertEquals(at(8, date = monday.plusDays(1)), nextAlarm(listOf(item), defaults, at(10), zone))
-        val doneToday = defaults.copy(lastMorning = monday)
-        assertEquals(at(10), nextAlarm(listOf(Item(title = "y", deadlineDate = monday)), defaults, at(10), zone))
-        assertEquals(at(18, date = monday.plusDays(6)), nextAlarm(listOf(Item(title = "y", deadlineDate = monday)), doneToday.copy(lastReview = monday), at(10), zone))
-        val inThreeDays = Item(title = "z", deadlineDate = monday.plusDays(3))
-        assertEquals(at(8, date = monday.plusDays(3)), nextAlarm(listOf(inThreeDays), doneToday, at(10), zone))
+    @Test fun morningEveryDayAtEightEvenWithNothingDue() =
+        assertEquals(at(8, date = monday.plusDays(1)), nextAlarm(emptyList(), handled, at(10), zone))
+
+    @Test fun morningNotHandledYetBeforeNoonRunsNow() =
+        assertEquals(at(10), nextAlarm(emptyList(), handled.copy(lastMorning = monday.minusDays(1)), at(10), zone))
+
+    @Test fun afternoonDoesNotSendTheMorningSummary() =
+        assertEquals(at(8, date = monday.plusDays(1)), nextAlarm(emptyList(), handled.copy(lastMorning = monday.minusDays(1)), at(15), zone))
+
+    @Test fun morningItemsAreDueTodayWithoutTime() {
+        val items = listOf(
+            Item(title = "a", deadlineDate = monday),
+            Item(title = "b", deadlineDate = monday, deadlineTime = LocalTime.NOON),
+            Item(title = "c", deadlineDate = monday.plusDays(1)),
+        )
+        assertEquals(listOf("a"), morningItems(items, monday).map { it.title })
     }
 
-    @Test fun onlyTheWeeklyReviewLeft() {
+    @Test fun weeklyReviewWhenItComesFirst() {
         val sunday = monday.plusDays(6)
-        assertEquals(at(18, date = sunday), nextAlarm(listOf(Item(title = "x")), defaults.copy(lastReview = monday), at(10), zone))
+        assertEquals(at(18, date = sunday), nextAlarm(emptyList(), handled.copy(lastMorning = sunday), sunday.atTime(12, 30), zone))
     }
 
     @Test fun reviewReminder() {
@@ -76,7 +87,7 @@ class ScheduleTest {
 
     @Test fun reminderDuringNightIsDeferred() {
         val item = Item(title = "x", remindAt = at(23).toInstant(zone))
-        assertEquals(at(7, date = monday.plusDays(1)), nextAlarm(listOf(item), defaults, at(10), zone))
+        assertEquals(at(7, date = monday.plusDays(1)), nextAlarm(listOf(item), handled, at(10), zone))
     }
 
     @Test fun newTimedItemGetsReminder() {

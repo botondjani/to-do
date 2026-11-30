@@ -40,11 +40,13 @@ object Geofences {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE, // the system fills in the event
     )
 
+    /** Places with open todos (the system allows 100 geofences). */
+    fun watched(items: List<Item>, places: List<Place>) = places.filter { place -> items.any { it.placeId == place.id } }.take(100)
+
     @SuppressLint("MissingPermission") // checked by canWatch
-    fun sync(context: Context, items: List<Item>, places: List<Place>) {
+    fun sync(context: Context, watched: List<Place>) {
         if (!canWatch(context)) return
         val client = LocationServices.getGeofencingClient(context)
-        val watched = places.filter { place -> items.any { it.placeId == place.id } }.take(100)
         client.removeGeofences(pendingIntent(context)).addOnCompleteListener {
             if (watched.isEmpty()) return@addOnCompleteListener
             val fences = watched.map { place ->

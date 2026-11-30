@@ -60,8 +60,12 @@ interface AppDao {
     @Transaction
     suspend fun delete(category: Category) {
         clearCategory(category.id)
+        clearHabitCategory(category.id)
         deleteCategory(category)
     }
+
+    @Query("UPDATE habits SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearHabitCategory(categoryId: Long)
 
     @Query("UPDATE items SET categoryId = NULL WHERE categoryId = :categoryId")
     suspend fun clearCategory(categoryId: Long)
