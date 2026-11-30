@@ -1,6 +1,8 @@
 package io.github.botondjani.todo.ai
 
 import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.ChecklistItem
+import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
 import org.json.JSONArray
@@ -141,10 +143,13 @@ fun callGemini(key: String, model: String, prompt: String): AiResult = parseResp
 // Voice: Gemini hears the recording and structures it in one step (online, with a key)
 
 /**
- * One thing said: a todo, an idea, a "ne hagyd otthon" item for a morning (date in deadlineDate),
- * or a change to an existing todo ("edit" / "done", [targetId]).
+ * One thing said: a new todo / idea / "ne hagyd otthon" item (checklist: the morning in deadlineDate),
+ * or something done to existing data ([targetId]): edit, done, delete (todos, ideas), habit_done, checklist_delete.
  */
 data class AiItem(val kind: String, val result: AiResult, val remindAt: LocalDateTime?, val targetId: Long? = null)
+
+/** What a recording asked for; [reply] answers a question ("mi van holnap?"). */
+data class VoiceAnswer(val transcript: String, val items: List<AiItem>, val reply: String?)
 
 /** An "edit" overrides only what was said; a new time replaces the old one (deadline and appointment exclude each other). */
 fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
@@ -160,50 +165,81 @@ fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     return out
 }
 
+val VOICE_KINDS = listOf("todo", "idea", "checklist", "edit", "done", "delete", "habit_done", "checklist_delete")
+
 private val audioSchema: JSONObject = run {
     val item = JSONObject(schema.toString())
     item.getJSONObject("properties")
-        .put("kind", JSONObject().put("type", "string").put("enum", JSONArray().put("todo").put("idea").put("checklist").put("edit").put("done")))
+        .put("kind", JSONObject().put("type", "string").put("enum", JSONArray(VOICE_KINDS)))
         .put("title", nullable("string"))
         .put("target_id", nullable("integer"))
         .put("remind_at", nullable("string").put("description", "YYYY-MM-DDTHH:MM"))
     item.put("required", JSONArray().put("kind"))
     JSONObject()
         .put("type", "object")
-        .put("properties", JSONObject().put("transcript", JSONObject().put("type", "string")).put("items", JSONObject().put("type", "array").put("items", item)))
+        .put(
+            "properties",
+            JSONObject()
+                .put("transcript", JSONObject().put("type", "string"))
+                .put("items", JSONObject().put("type", "array").put("items", item))
+                .put("reply", nullable("string")),
+        )
         .put("required", JSONArray().put("transcript").put("items"))
 }
 
-fun audioPrompt(categories: List<Category>, now: LocalDateTime, knowledge: String = "", open: List<Item> = emptyList()): String = context(categories, now, knowledge) + openList(open, categories) + """
+/** What the assistant can see and refer to by id. */
+class VoiceData(
+    val items: List<Item> = emptyList(),
+    val habits: List<Habit> = emptyList(),
+    val checklist: List<ChecklistItem> = emptyList(),
+)
 
-    A csatolt magyar hangfelvételen teendőket mondok. transcript: a pontos leirat. items: a mondottak elemekre bontva.
-    - Ha több dolgot mondok, mindegyik külön elem (pl. „ma este ki kell nyomtatni, holnap el kell vinni” = két elem).
-    - kind: "todo" teendő; "idea" ötlet vagy „majd egyszer”; "checklist" amit egy adott reggel nem szabad otthon hagyni,
-      el kell vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date
-      annak a reggelnek a dátuma, a többi időmező null.
+fun audioPrompt(categories: List<Category>, now: LocalDateTime, knowledge: String = "", data: VoiceData = VoiceData()): String =
+    context(categories, now, knowledge) + dataLists(data, categories) + """
+
+    Te a személyes segítőm vagy. A csatolt magyar hangfelvételen új dolgokat mondok, meglévőket módosítok, törlök, kipipálok,
+    vagy kérdezek. transcript: a pontos leirat. items: a teendőim a felvételből, mindegyik külön elem
+    (pl. „ma este ki kell nyomtatni, holnap el kell vinni” = két elem).
+    Új elemek:
+    - "todo" teendő; "idea" ötlet vagy „majd egyszer”; "checklist" amit egy adott reggel nem szabad otthon hagyni, el kell
+      vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date annak a
+      reggelnek a dátuma, a többi időmező null.
     - remind_at: ha emlékeztetőt kérek, vagy egy teendőhöz reggeli emlékeztető illik, annak időpontja (pl. holnap 07:30), különben null.
-    - "edit": egy MEGLÉVŐ teendőt módosítok (pl. „az óratervnek adj holnapi határidőt és tedd a Suli kategóriába”, „az előzőt
-      tedd fontosra”). target_id a listából; csak a változó mezőket add meg, a többi null; title csak ha átnevezem.
-    - "done": egy meglévő teendőt kész-nek mondok („a számlát befizettem”, „pipáld ki a…”). target_id a listából.
-    - Edit/done csak akkor, ha egyértelmű, melyik teendőről van szó; az „előző”/„az utóbbi” a legutóbb felírt. Ne találj ki id-t.
-""".trimIndent().let { "\n" + it + "\n" } + fieldRules
+    Meglévők (target_id a fenti listák id-ja):
+    - "edit": teendő vagy ötlet módosítása („az óratervnek adj holnapi határidőt és tedd a Suli kategóriába”, „az előzőt tedd
+      fontosra”). Csak a változó mezőket add meg, a többi null; title csak ha átnevezem. remind_at, ha emlékeztetőt kérek rá.
+    - "done": teendő kész („a számlát befizettem”, „pipáld ki a…”).
+    - "delete": teendő vagy ötlet törlése („töröld a…”, „mégse kell a…”).
+    - "habit_done": szokás ma megvolt („ma edzettem”) – target_id a szokás id-ja.
+    - "checklist_delete": elem törlése a reggeli listáról – target_id a lista-elem id-ja.
+    - Csak akkor, ha egyértelmű, melyikről van szó; az „előző”/„az utóbbi” a legutóbb felírt. Ne találj ki id-t.
+    reply: ha kérdezek („mi van holnap?”, „mennyi teendőm van ma?”), rövid, tegező magyar válasz a listák alapján; ha nem
+    találod, mire gondolok, azt írd ide. Ha csak rögzítek vagy módosítok, null.
+    """.trimIndent().let { "\n" + it + "\n" } + fieldRules
 
-/** The open todos Gemini may refer to by id, newest first. */
-private fun openList(open: List<Item>, categories: List<Category>): String {
-    if (open.isEmpty()) return ""
-    val lines = open.sortedByDescending { it.createdAt }.take(80).joinToString("\n") { item ->
+/** The data Gemini may refer to by id; todos and ideas newest first. */
+private fun dataLists(data: VoiceData, categories: List<Category>): String {
+    val items = data.items.sortedByDescending { it.createdAt }.take(80).joinToString("\n") { item ->
         val details = listOfNotNull(
+            "ötlet".takeIf { item.type == ItemType.IDEA },
             categories.firstOrNull { it.id == item.categoryId }?.name,
+            "P${item.priority}".takeIf { item.type == ItemType.TODO && item.priority != 3 },
             item.deadlineDate?.let { "határidő $it${item.deadlineTime?.let { t -> " $t" }.orEmpty()}" },
             item.scheduledAt?.let { "időpont $it" },
         )
         "${item.id} | ${item.title}" + details.joinToString("") { " | $it" }
     }
-    return "\nMeglévő nyitott teendők (id | cím | …), a legutóbb felírt elöl:\n$lines"
+    return listOfNotNull(
+        items.takeIf { it.isNotEmpty() }?.let { "Nyitott teendők és ötletek (id | cím | …), a legutóbb felírt elöl:\n$it" },
+        data.habits.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.id} | ${it.title}" }?.let { "Szokások (id | név):\n$it" },
+        data.checklist.takeIf { it.isNotEmpty() }
+            ?.joinToString("\n") { "${it.id} | ${it.title} | ${if (it.daily) "minden nap" else it.date}" }
+            ?.let { "Reggeli lista (id | mit | mikor):\n$it" },
+    ).joinToString("") { "\n$it" }
 }
 
-/** Transcript and the items in a WAV recording. */
-fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String): Pair<String, List<AiItem>> {
+/** What a WAV recording asked for. */
+fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String): VoiceAnswer {
     val audio = JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", Base64.getEncoder().encodeToString(wav)))
     val body = JSONObject()
         .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(audio).put(JSONObject().put("text", prompt)))))
@@ -212,19 +248,23 @@ fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String):
     return parseAudioAnswer(answerText(post(key, model, body)))
 }
 
-fun parseAudioAnswer(text: String): Pair<String, List<AiItem>> {
+fun parseAudioAnswer(text: String): VoiceAnswer {
     val json = JSONObject(text)
     val items = json.optJSONArray("items") ?: JSONArray()
-    return json.optString("transcript").trim() to (0 until items.length()).map { i ->
-        val obj = items.getJSONObject(i)
-        AiItem(
-            kind = obj.optString("kind", "todo"),
-            result = parseResult(obj),
-            remindAt = obj.optString("remind_at").takeIf { obj.has("remind_at") && !obj.isNull("remind_at") }
-                ?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
-            targetId = if (obj.has("target_id") && !obj.isNull("target_id")) obj.optLong("target_id") else null,
-        )
-    }
+    return VoiceAnswer(
+        transcript = json.optString("transcript").trim(),
+        items = (0 until items.length()).map { i ->
+            val obj = items.getJSONObject(i)
+            AiItem(
+                kind = obj.optString("kind", "todo"),
+                result = parseResult(obj),
+                remindAt = obj.optString("remind_at").takeIf { obj.has("remind_at") && !obj.isNull("remind_at") }
+                    ?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
+                targetId = if (obj.has("target_id") && !obj.isNull("target_id")) obj.optLong("target_id") else null,
+            )
+        },
+        reply = json.optString("reply").takeIf { json.has("reply") && !json.isNull("reply") && it.isNotBlank() }?.trim(),
+    )
 }
 
 /** "Kulcs kipróbálása": Result with the model name on success, or a readable reason. Tests structured output too. */

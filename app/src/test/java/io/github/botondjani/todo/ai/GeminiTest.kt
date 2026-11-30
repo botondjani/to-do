@@ -94,20 +94,28 @@ class GeminiTest {
 
     @Test fun voiceCanChangeAnExistingTodo() {
         val open = listOf(Item(id = 7, title = "Óraterv kinyomtatása", scheduledAt = now.plusHours(3)))
-        val p = audioPrompt(categories, now, "", open)
-        assertTrue(p.contains("7 | Óraterv kinyomtatása | időpont"))
+        val habits = listOf(io.github.botondjani.todo.data.Habit(3, "Edzés"))
+        val p = audioPrompt(categories, now, "", VoiceData(open, habits))
+        assertTrue(p.contains("7 | Óraterv kinyomtatása | időpont") && p.contains("3 | Edzés"))
         val (_, items) = parseAudioAnswer(
             """{"transcript":"az óratervnek adj holnapi határidőt és tedd az otthonhoz, a számlát meg befizettem",
                "items":[{"kind":"edit","target_id":7,"title":null,"category":"Otthon","deadline_date":"2026-12-01"},
-                        {"kind":"done","target_id":9}]}""",
+                        {"kind":"done","target_id":9},{"kind":"delete","target_id":11},{"kind":"habit_done","target_id":3}],
+               "reply":null}""",
         )
-        assertEquals(listOf(7L, 9L), items.map { it.targetId })
+        assertEquals(listOf(7L, 9L, 11L, 3L), items.map { it.targetId })
         val edited = applyEdit(open[0], items[0].result, categories)
         assertEquals("Óraterv kinyomtatása", edited.title) // not renamed
         assertEquals(1L, edited.categoryId)
         assertEquals(LocalDate.of(2026, 12, 1), edited.deadlineDate)
         assertNull(edited.scheduledAt) // the new time replaces the old one
         assertEquals(3, edited.priority) // untouched
+    }
+
+    @Test fun questionsGetAnAnswer() {
+        val answer = parseAudioAnswer("""{"transcript":"mi van holnap?","items":[],"reply":"Holnap 10-kor fogorvos."}""")
+        assertEquals("Holnap 10-kor fogorvos.", answer.reply)
+        assertTrue(answer.items.isEmpty())
     }
 
     @Test fun knowledgeGoesIntoThePrompt() {

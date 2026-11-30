@@ -64,12 +64,12 @@ class AppFlowTest {
         rule.onNode(hasText("Mi a teendő?") and hasSetTextAction()).performTextInput("Emailek kiküldése")
         rule.onNodeWithText("Otthon").performClick()
         rule.onNodeWithText("5").performScrollTo().performClick()
-        rule.onNodeWithText("Mentés").performScrollTo().performClick()
+        rule.onNodeWithText("Mentés").performClick()
         waitFor("P5")
 
         rule.onNodeWithText("Emailek kiküldése").performClick()
         rule.onNode(hasText("Emailek kiküldése") and hasSetTextAction()).performTextReplacement("Emailek kiküldése péntekig")
-        rule.onNodeWithText("Mentés").performScrollTo().performClick()
+        rule.onNodeWithText("Mentés").performClick()
         waitFor("Emailek kiküldése péntekig")
 
         rule.onNode(isToggleable()).performClick()

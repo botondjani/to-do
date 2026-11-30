@@ -38,7 +38,6 @@ import io.github.botondjani.todo.R
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Item
-import io.github.botondjani.todo.data.ItemStatus
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.ui.ItemMeta
 import io.github.botondjani.todo.ui.dateLabel
@@ -50,8 +49,13 @@ sealed interface CaptureState {
     data class Listening(val partial: String = "", val level: Float = 0f, val manualStop: Boolean = false) : CaptureState
     data object Thinking : CaptureState
     data class Failed(val message: String) : CaptureState
-    /** [changed]: existing todos changed by voice, (before, after). */
-    data class Saved(val items: List<Item>, val checklist: List<ChecklistItem> = emptyList(), val changed: List<Pair<Item, Item>> = emptyList()) : CaptureState
+    /** [changes]: what voice did to existing data; [reply]: the answer to a question. */
+    data class Saved(
+        val items: List<Item>,
+        val checklist: List<ChecklistItem> = emptyList(),
+        val changes: List<Change> = emptyList(),
+        val reply: String? = null,
+    ) : CaptureState
     data class Editing(val item: Item) : CaptureState
 }
 
@@ -150,12 +154,13 @@ private fun SavedCard(saved: CaptureState.Saved, categories: List<Category>, pro
     }
     SwipeToDismissBox(state = swipe, backgroundContent = {}) {
         Panel(onClick = onEdit) {
-            val count = saved.items.size + saved.checklist.size + saved.changed.size
-            Text(
+            val count = saved.items.size + saved.checklist.size + saved.changes.size
+            saved.reply?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+            if (count > 0) Text(
                 when {
+                    count > 1 && saved.changes.isNotEmpty() -> "Elintéztem: $count dolog"
                     count > 1 -> "Mentve: $count dolog"
-                    saved.changed.singleOrNull()?.second?.status == ItemStatus.DONE -> "Kipipálva"
-                    saved.changed.isNotEmpty() -> "Módosítva"
+                    saved.changes.isNotEmpty() -> saved.changes.single().label
                     saved.items.singleOrNull()?.type == ItemType.IDEA -> "Ötlet mentve"
                     else -> "Mentve"
                 },
@@ -168,14 +173,11 @@ private fun SavedCard(saved: CaptureState.Saved, categories: List<Category>, pro
                     ItemMeta(item, categories.firstOrNull { it.id == item.categoryId }, LocalDateTime.now())
                 }
             }
-            saved.changed.forEach { (_, item) ->
+            saved.changes.forEach { change ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(item.title, style = MaterialTheme.typography.titleMedium)
-                    if (item.status == ItemStatus.DONE) {
-                        Text("Kipipálva", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        ItemMeta(item, categories.firstOrNull { it.id == item.categoryId }, LocalDateTime.now())
-                    }
+                    Text(change.title, style = MaterialTheme.typography.titleMedium)
+                    if (count > 1) Text(change.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    change.edited?.let { ItemMeta(it, categories.firstOrNull { c -> c.id == it.categoryId }, LocalDateTime.now()) }
                 }
             }
             saved.checklist.forEach { check ->
@@ -189,8 +191,8 @@ private fun SavedCard(saved: CaptureState.Saved, categories: List<Category>, pro
                 }
             }
             LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
-            Text(
-                "Koppints a szerkesztéshez, húzd el az elvetéshez.",
+            if (count > 0) Text(
+                if (saved.changes.isEmpty()) "Koppints a szerkesztéshez, húzd el az elvetéshez." else "Húzd el a visszavonáshoz.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

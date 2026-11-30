@@ -1,6 +1,13 @@
 package io.github.botondjani.todo.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -79,13 +86,19 @@ fun ItemEditor(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
     ) {
+        // About 60% of the screen; the fields scroll, the buttons stay put.
+        val maxHeight = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * 0.55f).toDp() }
         Column(
             Modifier
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
+                .padding(bottom = 16.dp)
                 .imePadding()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .heightIn(max = maxHeight),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OutlinedTextField(
                 value = item.title,
@@ -103,17 +116,18 @@ fun ItemEditor(
                     ) { Text(type.label) }
                 }
             }
-            Label("Kategória")
-            CategoryChips(categories, item.categoryId, "Nincs", { item = item.copy(categoryId = it) })
+            Field("Kategória") { CategoryChips(categories, item.categoryId, "Nincs", { item = item.copy(categoryId = it) }) }
             if (item.type == ItemType.TODO) {
-                Label("Prioritás")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    (1..5).forEach { priority ->
-                        SegmentedButton(
-                            selected = item.priority == priority,
-                            onClick = { item = item.copy(priority = priority) },
-                            shape = SegmentedButtonDefaults.itemShape(priority - 1, 5),
-                        ) { Text("$priority") }
+                Field("Prioritás") {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        (1..5).forEach { priority ->
+                            SegmentedButton(
+                                selected = item.priority == priority,
+                                onClick = { item = item.copy(priority = priority) },
+                                shape = SegmentedButtonDefaults.itemShape(priority - 1, 5),
+                                icon = {},
+                            ) { Text("$priority") }
+                        }
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,28 +144,30 @@ fun ItemEditor(
                     AssistChip(
                         onClick = { picker = Picker.APPOINTMENT_DATE },
                         label = {
-                            Text(item.scheduledAt?.let { "Időpont: ${deadlineLabel(it.toLocalDate(), it.toLocalTime(), today)}" } ?: "Időpont (naptárba)")
+                            Text(item.scheduledAt?.let { "Időpont: ${deadlineLabel(it.toLocalDate(), it.toLocalTime(), today)}" } ?: "Időpont")
                         },
                         leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) },
                     )
                 }
                 if (places.isNotEmpty()) {
-                    Label("Helyszín (szól, ha odaérsz)")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(item.placeId == null, onClick = { item = item.copy(placeId = null) }, label = { Text("Nincs") })
-                        places.forEach { place ->
-                            FilterChip(item.placeId == place.id, onClick = { item = item.copy(placeId = place.id) }, label = { Text(place.name) })
+                    Field("Helyszín") {
+                        ChipRow {
+                            FilterChip(item.placeId == null, onClick = { item = item.copy(placeId = null) }, label = { Text("Nincs") })
+                            places.forEach { place ->
+                                FilterChip(item.placeId == place.id, onClick = { item = item.copy(placeId = place.id) }, label = { Text(place.name) })
+                            }
                         }
                     }
                 }
-                Label("Becsült idő")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(null to "–", 15 to "15 p", 30 to "30 p", 60 to "1 ó", 120 to "2 ó").forEach { (minutes, label) ->
-                        FilterChip(
-                            selected = item.durationMinutes == minutes,
-                            onClick = { item = item.copy(durationMinutes = minutes) },
-                            label = { Text(label) },
-                        )
+                Field("Időigény") {
+                    ChipRow {
+                        listOf(null to "–", 15 to "15 p", 30 to "30 p", 60 to "1 ó", 120 to "2 ó").forEach { (minutes, label) ->
+                            FilterChip(
+                                selected = item.durationMinutes == minutes,
+                                onClick = { item = item.copy(durationMinutes = minutes) },
+                                label = { Text(label) },
+                            )
+                        }
                     }
                 }
             }
@@ -169,9 +185,9 @@ fun ItemEditor(
                 value = item.note,
                 onValueChange = { item = item.copy(note = it) },
                 label = { Text("Jegyzet") },
-                minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 if (onDelete != null) TextButton(onClick = onDelete) { Text("Törlés") }
                 Button(
@@ -251,7 +267,16 @@ fun ItemEditor(
 
 private enum class Picker { DEADLINE_DATE, DEADLINE_TIME, APPOINTMENT_DATE, APPOINTMENT_TIME }
 
+/** A label on the left, the choice next to it: one line per field. */
 @Composable
-private fun Label(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Field(label: String, content: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(76.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+@Composable
+private fun ChipRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
