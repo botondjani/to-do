@@ -15,8 +15,11 @@ import java.time.format.TextStyle
 import java.util.Base64
 import java.util.Locale
 
-/** Cheapest current Flash-Lite; overridable in settings. */
-const val DEFAULT_MODEL = "gemini-flash-lite-latest"
+/** Blank: pick the newest stable Flash-Lite automatically. Overridable in settings. */
+const val DEFAULT_MODEL = ""
+
+/** If the model list can't be read. */
+private const val FALLBACK_MODEL = "gemini-2.5-flash-lite"
 
 data class AiResult(
     val title: String?,
@@ -27,8 +30,15 @@ data class AiResult(
     val scheduledAt: LocalDateTime?,
 )
 
-/** Bad key / quota etc.: retrying won't help until the settings change. */
-class AiRejected(val code: Int) : Exception("Gemini $code")
+/** Bad key / model / request: retrying won't help until the settings change. [message] is Gemini's own. */
+class AiRejected(val code: Int, message: String) : Exception(message)
+
+/** What to show the user when a Gemini call fails. */
+fun geminiErrorText(e: Throwable): String = when (e) {
+    is AiRejected -> "Gemini-hiba (${e.code}): ${e.message.orEmpty().take(160)}"
+    is IOException -> "Nem értem el a Geminit: ${e.message.orEmpty().take(120)}. Van net?"
+    else -> "A Gemini válasza nem volt értelmezhető."
+}
 
 fun prompt(item: Item, categories: List<Category>, now: LocalDateTime): String {
     val day = now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("hu"))
@@ -48,19 +58,20 @@ fun prompt(item: Item, categories: List<Category>, now: LocalDateTime): String {
     """.trimIndent()
 }
 
-private fun nullable(type: String) = JSONObject().put("type", type).put("nullable", true)
+private fun nullable(type: String) = JSONObject().put("type", JSONArray().put(type).put("null"))
 
+/** Standard JSON Schema for responseJsonSchema. */
 private val schema = JSONObject()
-    .put("type", "OBJECT")
+    .put("type", "object")
     .put(
         "properties",
         JSONObject()
-            .put("title", JSONObject().put("type", "STRING"))
-            .put("category", nullable("STRING"))
-            .put("priority", nullable("INTEGER"))
-            .put("deadline_date", nullable("STRING").put("description", "YYYY-MM-DD"))
-            .put("deadline_time", nullable("STRING").put("description", "HH:MM"))
-            .put("scheduled_at", nullable("STRING").put("description", "YYYY-MM-DDTHH:MM")),
+            .put("title", JSONObject().put("type", "string"))
+            .put("category", nullable("string"))
+            .put("priority", nullable("integer"))
+            .put("deadline_date", nullable("string").put("description", "YYYY-MM-DD"))
+            .put("deadline_time", nullable("string").put("description", "HH:MM"))
+            .put("scheduled_at", nullable("string").put("description", "YYYY-MM-DDTHH:MM")),
     )
     .put("required", JSONArray().put("title"))
 
@@ -69,7 +80,7 @@ fun requestBody(prompt: String, responseSchema: JSONObject? = schema): String = 
     .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
     .apply {
         if (responseSchema != null) {
-            put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseSchema", responseSchema))
+            put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", responseSchema))
         }
     }
     .toString()
@@ -120,7 +131,7 @@ fun callGemini(key: String, model: String, prompt: String): AiResult = parseResp
 // Voice: Gemini hears the recording and structures it in one step (online, with a key)
 
 private val audioSchema = JSONObject(schema.toString()).apply {
-    getJSONObject("properties").put("transcript", JSONObject().put("type", "STRING").put("description", "pontos leirat"))
+    getJSONObject("properties").put("transcript", JSONObject().put("type", "string").put("description", "pontos leirat"))
     put("required", JSONArray().put("title").put("transcript"))
 }
 
@@ -133,31 +144,25 @@ fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String):
     val audio = JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", Base64.getEncoder().encodeToString(wav)))
     val body = JSONObject()
         .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(audio).put(JSONObject().put("text", prompt)))))
-        .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseSchema", audioSchema))
+        .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", audioSchema))
         .toString()
     val json = JSONObject(answerText(post(key, model, body)))
     return json.optString("transcript").trim() to parseResult(json)
 }
 
 /** "Kulcs kipróbálása": null if the key and model work, else a short reason. */
-fun testKey(key: String, model: String): String? = try {
-    answerText(post(key, model, requestBody("Válaszolj egy szóval: ok", null)))
-    null
-} catch (e: AiRejected) {
-    when (e.code) {
-        400, 401, 403 -> "A kulcs nem jó (${e.code})."
-        404 -> "Nincs ilyen modell: $model."
-        else -> "Gemini-hiba (${e.code})."
-    }
-} catch (e: IOException) {
-    "Nem érem el a Geminit. Van net?"
-}
+/** "Kulcs kipróbálása": Result with the model name on success, or a readable reason. Tests structured output too. */
+fun testKey(key: String, model: String): Result<String> = runCatching {
+    val used = modelFor(key, model)
+    parseResponse(post(key, used, requestBody("Teszt: \"holnap rendrakás\"")))
+    used
+}.recoverCatching { throw Exception(geminiErrorText(it)) }
 
 // Steps for a big goal (only on the user's request)
 
 private val stepsSchema = JSONObject()
-    .put("type", "OBJECT")
-    .put("properties", JSONObject().put("steps", JSONObject().put("type", "ARRAY").put("items", JSONObject().put("type", "STRING"))))
+    .put("type", "object")
+    .put("properties", JSONObject().put("steps", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string"))))
     .put("required", JSONArray().put("steps"))
 
 fun stepsPrompt(goal: String, targetDate: LocalDate?, existing: List<String>, today: LocalDate): String = """
@@ -186,20 +191,60 @@ fun weekPrompt(score: Int, done: List<String>, habits: List<String>, time: List<
 
 fun writeSummary(key: String, model: String, prompt: String): String = answerText(post(key, model, requestBody(prompt, null))).trim()
 
-/** Blocking HTTP call; run off the main thread. */
+private const val API = "https://generativelanguage.googleapis.com/v1beta"
+
+/** Newest stable Flash-Lite in a ListModels answer (ids change; "-latest" aliases come and go). */
+fun pickModel(listModelsBody: String): String? {
+    val models = JSONObject(listModelsBody).optJSONArray("models") ?: return null
+    val stable = Regex("""^models/(gemini-(\d+(?:\.\d+)?)-flash-lite)$""")
+    return (0 until models.length()).map { models.getJSONObject(it) }
+        .filter { m -> m.optJSONArray("supportedGenerationMethods")?.let { a -> (0 until a.length()).any { a.getString(it) == "generateContent" } } == true }
+        .mapNotNull { stable.matchEntire(it.getString("name")) }
+        .maxByOrNull { it.groupValues[2].toDouble() }
+        ?.groupValues?.get(1)
+}
+
+private var resolvedModel: String? = null
+
+/** The configured model, or (blank) the newest stable Flash-Lite this key can use. Blocking. */
+fun modelFor(key: String, configured: String): String {
+    if (configured.isNotBlank()) return configured
+    resolvedModel?.let { return it }
+    val body = request(key, URL("$API/models?pageSize=1000"), null)
+    return (pickModel(body) ?: FALLBACK_MODEL).also { resolvedModel = it }
+}
+
+/** Blocking HTTP call; run off the main thread. If a model refuses the schema, ask for plain JSON (the prompts list the fields). */
 private fun post(key: String, model: String, body: String): String {
-    val connection = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection
+    val url = URL("$API/models/${modelFor(key, model)}:generateContent")
+    return try {
+        request(key, url, body)
+    } catch (e: AiRejected) {
+        if (e.code != 400 || !body.contains("responseJsonSchema")) throw e
+        request(key, url, JSONObject(body).apply { optJSONObject("generationConfig")?.remove("responseJsonSchema") }.toString())
+    }
+}
+
+private fun request(key: String, url: URL, body: String?): String {
+    val connection = url.openConnection() as HttpURLConnection
     try {
-        connection.requestMethod = "POST"
         connection.connectTimeout = 15_000
-        connection.readTimeout = 30_000
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "application/json")
+        connection.readTimeout = 45_000
         connection.setRequestProperty("x-goog-api-key", key)
-        connection.outputStream.use { it.write(body.toByteArray()) }
+        if (body != null) {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body.toByteArray()) }
+        }
         val code = connection.responseCode
-        if (code in 400..499 && code != 408 && code != 429) throw AiRejected(code)
-        if (code !in 200..299) throw IOException("Gemini $code")
+        if (code !in 200..299) {
+            val detail = connection.errorStream?.bufferedReader()?.readText()
+                ?.let { runCatching { JSONObject(it).getJSONObject("error").getString("message") }.getOrNull() }
+                ?: "HTTP $code"
+            if (code in 400..499 && code != 408 && code != 429) throw AiRejected(code, detail)
+            throw IOException("Gemini $code: $detail")
+        }
         return connection.inputStream.bufferedReader().readText()
     } finally {
         connection.disconnect()

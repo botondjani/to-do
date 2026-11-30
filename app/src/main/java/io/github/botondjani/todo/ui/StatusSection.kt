@@ -145,9 +145,9 @@ fun StatusSection() {
                 "Kipróbálás" to {
                     keyResult = "Próbálom…"
                     scope.launch {
-                        val error = withContext(Dispatchers.IO) { testKey(k, app.settings.geminiModel.first()) }
-                        keyOk = error == null
-                        keyResult = error ?: "Működik."
+                        val result = withContext(Dispatchers.IO) { testKey(k, app.settings.geminiModel.first()) }
+                        keyOk = result.isSuccess
+                        keyResult = result.fold({ "Működik ($it)." }, { it.message })
                     }
                 }
             },

@@ -220,7 +220,7 @@ private fun GeminiSection() {
         OutlinedTextField(
             value = modelInput,
             onValueChange = { modelInput = it },
-            label = { Text("Modell") },
+            label = { Text("Modell (üres = automatikus)") },
             singleLine = true,
             modifier = Modifier.weight(1f),
         )

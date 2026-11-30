@@ -64,7 +64,10 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { if (key.isNullOrBlank()) it.remove(Keys.geminiKey) else it[Keys.geminiKey] = Secret.encrypt(key.trim()) }
     }
 
-    val geminiModel: Flow<String> = context.dataStore.data.map { it[Keys.geminiModel] ?: DEFAULT_MODEL }
+    /** Blank = automatic. The old "-latest" alias no longer exists, so it counts as automatic too. */
+    val geminiModel: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.geminiModel]?.takeIf { it != "gemini-flash-lite-latest" } ?: DEFAULT_MODEL
+    }
 
     suspend fun setGeminiModel(model: String) {
         context.dataStore.edit { if (model.isBlank()) it.remove(Keys.geminiModel) else it[Keys.geminiModel] = model.trim() }

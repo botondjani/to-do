@@ -34,7 +34,27 @@ class GeminiTest {
     @Test fun requestAsksForJson() {
         val config = JSONObject(requestBody("hi")).getJSONObject("generationConfig")
         assertEquals("application/json", config.getString("responseMimeType"))
-        assertTrue(config.getJSONObject("responseSchema").getJSONObject("properties").has("scheduled_at"))
+        val schema = config.getJSONObject("responseJsonSchema")
+        assertEquals("object", schema.getString("type"))
+        assertEquals("[\"string\",\"null\"]", schema.getJSONObject("properties").getJSONObject("scheduled_at").getJSONArray("type").toString())
+    }
+
+    @Test fun picksNewestStableFlashLite() {
+        val list = """{"models":[
+            {"name":"models/gemini-2.5-flash-lite","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-3.5-flash-lite","supportedGenerationMethods":["generateContent","countTokens"]},
+            {"name":"models/gemini-3.8-flash-lite-tts","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-3.1-flash-lite-preview","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-3.5-flash","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-4-flash-lite","supportedGenerationMethods":["embedContent"]}
+        ]}"""
+        assertEquals("gemini-3.5-flash-lite", pickModel(list))
+        assertNull(pickModel("""{"models":[]}"""))
+    }
+
+    @Test fun errorsAreReadable() {
+        assertEquals("Gemini-hiba (404): models/x is not found", geminiErrorText(AiRejected(404, "models/x is not found")))
+        assertTrue(geminiErrorText(java.io.IOException("timeout")).startsWith("Nem értem el a Geminit: timeout"))
     }
 
     @Test fun parsesAnswer() {

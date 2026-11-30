@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import io.github.botondjani.todo.ai.applyResult
 import io.github.botondjani.todo.ai.audioPrompt
 import io.github.botondjani.todo.ai.callGeminiAudio
+import io.github.botondjani.todo.ai.geminiErrorText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -104,7 +105,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
             val answer = runCatching {
                 withContext(Dispatchers.IO) { callGeminiAudio(key, app.settings.geminiModel.first(), wav, audioPrompt(categories, LocalDateTime.now())) }
             }.getOrElse {
-                state = CaptureState.Failed("Nem értem el a Geminit. Próbáld újra, vagy írd be.")
+                state = CaptureState.Failed(geminiErrorText(it))
                 return@LaunchedEffect
             }
             val (transcript, result) = answer
