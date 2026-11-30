@@ -4,8 +4,8 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 
 | # | Fázis | Tartalom | Kész, ha | Állapot |
 |---|---|---|---|---|
-| 0 | Alap | Projekt, Compose M3 téma, üres Ma nézet, CI → aláírt APK → Pages | Az APK települ a Pages oldalról, megjelenik az üres Ma nézet | folyamatban |
-| 1 | Teendők | Room (Category, Item), teendők és ötletek létrehozása/szerkesztése, kategóriák, Beérkezett, Összes (szűrés), Ötletek, szöveges bevitel, megjelenített prioritás, kész-animáció | Prioritásszámítás unit tesztelve; 20 teendő felvihető, szerkeszthető | |
+| 0 | Alap | Projekt, Compose M3 téma, üres Ma nézet, CI → aláírt APK → Pages | Az APK települ a Pages oldalról, megjelenik az üres Ma nézet | kész – telefonon ellenőrizendő |
+| 1 | Teendők | Room (Category, Item), teendők és ötletek létrehozása/szerkesztése, kategóriák, Beérkezett, Összes (szűrés), Ötletek, szöveges bevitel, megjelenített prioritás, kész-animáció | Prioritásszámítás unit tesztelve; 20 teendő felvihető, szerkeszthető | kész – telefonon ellenőrizendő |
 | 2 | Hang offline | **Először teszt: magyar offline beszédfelismerés a telefonon.** Beszédfelismerés, szabályalapú értelmező, gyorskártya, lebegő mikrofon, widget, gyorsbeállítás-csempe | Zárolt képernyőről 2 mozdulat a mentésig; az értelmező ≥ 90% egy 50 mondatos magyar tesztkészleten | |
 | 3 | Értesítések | AlarmManager emlékeztetők, Kész/Később/Holnap, 3. halasztás utáni kérdés, némítás, csendes órák | Újraindítás után is megmaradnak; csendes órákban nem szól | |
 | 4 | Gemini | API-kulcs (titkosítva), AI-sor, szövegből strukturált elem, automatikus kategorizálás bizonytalansági küszöbbel | Repülő módban rögzített elem net után besorolódik; kulcs nélkül minden működik | |
@@ -29,4 +29,6 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Időmérő:** egyszerre csak egy fut.
 - **Ismétlődő teendők:** nincsenek az MVP-ben.
 - **Helyszín:** mentett helyek listája („jelenlegi helyem mentése”), térképválasztó nélkül.
+- **Új elem a Ma nézetből:** mai határidőt kap, különben nem látszana ott.
+- **Navigáció:** oldalsó menü (a 10 nézet nem fér el alsó sávon).
 - **Modell:** `gemini-flash-lite-latest` alias, a beállításokban felülírható.

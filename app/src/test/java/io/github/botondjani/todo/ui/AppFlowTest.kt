@@ -1,0 +1,114 @@
+package io.github.botondjani.todo.ui
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import io.github.botondjani.todo.App
+import io.github.botondjani.todo.MainActivity
+import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.ItemType
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+// No explicit screen size here: with w/h qualifiers Robolectric never idles while an AlertDialog is open.
+@Config(sdk = [35], qualifiers = "xhdpi")
+class AppFlowTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), 5_000)
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val file = File("build/screenshots/$name.png").apply { parentFile?.mkdirs() }
+        file.outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun addEditComplete() {
+        waitFor("Ma nincs teendő. Élvezd.")
+
+        rule.onNodeWithContentDescription("Menü").performClick()
+        rule.onNodeWithText("Kategóriák").performClick()
+        rule.onNodeWithContentDescription("Új kategória").performClick()
+        rule.onNode(hasText("Név") and hasSetTextAction()).performTextInput("Otthon")
+        rule.onNodeWithText("Mentés").performClick()
+        waitFor("Otthon")
+
+        rule.onNodeWithContentDescription("Menü").performClick()
+        rule.onNode(hasText("Ma") and isSelectable()).performClick()
+        rule.onNodeWithContentDescription("Új elem").performClick()
+        rule.onNode(hasText("Mi a teendő?") and hasSetTextAction()).performTextInput("Emailek kiküldése")
+        rule.onNodeWithText("Otthon").performClick()
+        rule.onNodeWithText("5").performScrollTo().performClick()
+        rule.onNodeWithText("Mentés").performScrollTo().performClick()
+        waitFor("P5")
+
+        rule.onNodeWithText("Emailek kiküldése").performClick()
+        rule.onNode(hasText("Emailek kiküldése") and hasSetTextAction()).performTextReplacement("Emailek kiküldése péntekig")
+        rule.onNodeWithText("Mentés").performScrollTo().performClick()
+        waitFor("Emailek kiküldése péntekig")
+
+        rule.onNode(isToggleable()).performClick()
+        waitFor("Visszavonás")
+        rule.waitUntilDoesNotExist(hasText("Emailek kiküldése péntekig"), 5_000)
+        rule.onNodeWithText("Visszavonás").performClick()
+        waitFor("Emailek kiküldése péntekig")
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-night-xhdpi")
+    fun screenshotsDark() = screenshots("dark")
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun screenshotsLight() = screenshots("light")
+
+    private fun screenshots(mode: String) {
+        val dao = (rule.activity.application as App).db.dao()
+        val today = LocalDate.now()
+        runBlocking {
+            dao.upsert(Category(id = 1, name = "Startupok", color = categoryColors[5], icon = "🚀"))
+            dao.upsert(Category(id = 2, name = "Otthon", color = categoryColors[3]))
+            dao.upsert(Item(title = "Emailek kiküldése", categoryId = 1, priority = 3, deadlineDate = today))
+            dao.upsert(Item(title = "Számla befizetése", priority = 2, deadlineDate = today.minusDays(1)))
+            dao.upsert(Item(title = "Rendrakás", categoryId = 2, priority = 2, deadlineDate = today, deadlineTime = LocalTime.of(18, 0)))
+            dao.upsert(Item(title = "Pitch deck átnézése", categoryId = 1, priority = 4, deadlineDate = today.plusDays(2)))
+            dao.upsert(Item(title = "Futócipő vásárlás", priority = 1))
+            dao.upsert(Item(title = "NFC-s edzésindító", type = ItemType.IDEA))
+        }
+        waitFor("Emailek kiküldése")
+        shot("today-$mode")
+        rule.onNodeWithContentDescription("Menü").performClick()
+        shot("drawer-$mode")
+        rule.onNodeWithText("Összes").performClick()
+        waitFor("Pitch deck átnézése")
+        shot("all-$mode")
+        rule.onNodeWithText("Emailek kiküldése").performClick()
+        shot("editor-$mode")
+    }
+}

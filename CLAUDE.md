@@ -21,4 +21,5 @@ Spec: `SPEC.md`. Építési terv, fázisok, döntések: `PLAN.md`. Mindig az akt
 ## Ellenőrzés (minden lépés után)
 1. `./gradlew testDebugUnitTest assembleRelease`
 2. Üzleti logika (prioritás, értelmező, streak, időzítés) unit tesztelve.
-3. Fázis végén a `PLAN.md` „Kész, ha” feltételét ténylegesen ellenőrizd.
+3. UI változásnál: a Robolectric képernyőképeket (`app/build/screenshots/`, világos + sötét, 390 dp) nézd meg.
+4. Fázis végén a `PLAN.md` „Kész, ha” feltételét ténylegesen ellenőrizd.

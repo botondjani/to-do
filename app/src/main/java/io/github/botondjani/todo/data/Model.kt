@@ -1,0 +1,36 @@
+package io.github.botondjani.todo.data
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+
+enum class ItemType { TODO, IDEA }
+
+enum class ItemStatus { OPEN, DONE }
+
+@Entity(tableName = "categories")
+data class Category(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val color: Int,
+    val icon: String = "",
+)
+
+@Entity(tableName = "items", indices = [Index("categoryId")])
+data class Item(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: ItemType = ItemType.TODO,
+    val title: String = "",
+    val note: String = "",
+    val categoryId: Long? = null,
+    /** 1–5, 5 is the most important. Set by the user; see [displayedPriority]. */
+    val priority: Int = 3,
+    val deadlineDate: LocalDate? = null,
+    val deadlineTime: LocalTime? = null,
+    val status: ItemStatus = ItemStatus.OPEN,
+    val createdAt: Instant = Instant.now(),
+    val completedAt: Instant? = null,
+)
