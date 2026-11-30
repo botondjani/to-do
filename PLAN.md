@@ -1,0 +1,32 @@
+# Építési terv
+
+Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, ha” ténylegesen kipróbálva a telefonon.
+
+| # | Fázis | Tartalom | Kész, ha | Állapot |
+|---|---|---|---|---|
+| 0 | Alap | Projekt, Compose M3 téma, üres Ma nézet, CI → aláírt APK → Pages | Az APK települ a Pages oldalról, megjelenik az üres Ma nézet | folyamatban |
+| 1 | Teendők | Room (Category, Item), teendők és ötletek létrehozása/szerkesztése, kategóriák, Beérkezett, Összes (szűrés), Ötletek, szöveges bevitel, megjelenített prioritás, kész-animáció | Prioritásszámítás unit tesztelve; 20 teendő felvihető, szerkeszthető | |
+| 2 | Hang offline | **Először teszt: magyar offline beszédfelismerés a telefonon.** Beszédfelismerés, szabályalapú értelmező, gyorskártya, lebegő mikrofon, widget, gyorsbeállítás-csempe | Zárolt képernyőről 2 mozdulat a mentésig; az értelmező ≥ 90% egy 50 mondatos magyar tesztkészleten | |
+| 3 | Értesítések | AlarmManager emlékeztetők, Kész/Később/Holnap, 3. halasztás utáni kérdés, némítás, csendes órák | Újraindítás után is megmaradnak; csendes órákban nem szól | |
+| 4 | Gemini | API-kulcs (titkosítva), AI-sor, szövegből strukturált elem, automatikus kategorizálás bizonytalansági küszöbbel | Repülő módban rögzített elem net után besorolódik; kulcs nélkül minden működik | |
+| 5 | Naptár + Ma | CalendarContract írás/olvasás, szabad idősávok, „Ma jól megcsinálható” (max. 3) | Offline rögzített időpont is megjelenik a Google Naptárban | |
+| 6 | Szokások + időmérő | Habit, HabitLog, gyakoriságok, heti haladás, streak, TimeSession | Streak és heti haladás (pl. 2/3) nap- és hétváltáskor is helyes | |
+| 7 | Célok | Goal → Milestone → Item, „Javasolj lépéseket” egyenkénti elfogadással, Trófeafal | Teljesített cél dátummal a Trófeafalon | |
+| 8 | Heti összegzés | Ütemezett értesítés, végigvezetett review, rekord, AI-összefoglaló, lista megosztása képként | Egy teljes review végigvihető, a kép megosztható | |
+| 9 | Helyszín | Mentett helyek (Place), geofence, háttérbeli helyhozzáférés | A „boltnál” emlékeztető megérkezéskor szól | |
+| 10 | Mentés | JSON export és import | Export → adatok törlése → import után minden adat visszajön | |
+
+## Döntések (a spec kiegészítése)
+- **Hang:** mindig az Android beszédfelismerője ír le; a kész szöveget kapja meg a Gemini strukturálásra (online), offline a szabályalapú értelmező. Egy rögzítési folyamat.
+- **Gyorskártya:** azonnali mentés a szabályalapú értelmezéssel; a Gemini eredménye utólag frissíti a mezőket.
+- **Emlékeztetők:** AlarmManager (`USE_EXACT_ALARM`); WorkManager csak az AI-sorra és a heti összegzésre.
+- **Naptár:** csak app → naptár irány; az esemény emlékeztető nélkül kerül be, csak az app értesít.
+- **Prioritás:** alapérték 3. A növelés nem halmozódik: ≤ 3 nap +1, ≤ 1 nap +2, lejárt = 5, max. 5.
+- **Csak határidős teendő:** a határidő napján reggel 8-kor egy összesítő értesítés.
+- **Később** = +1 óra; **Holnap** = holnap 9:00.
+- **Legjobb hét:** kész teendők + teljesített szokásalkalmak száma.
+- **Heti N× szokás:** minden nap látszik a Ma nézetben, amíg a heti cél nincs meg.
+- **Időmérő:** egyszerre csak egy fut.
+- **Ismétlődő teendők:** nincsenek az MVP-ben.
+- **Helyszín:** mentett helyek listája („jelenlegi helyem mentése”), térképválasztó nélkül.
+- **Modell:** `gemini-flash-lite-latest` alias, a beállításokban felülírható.
