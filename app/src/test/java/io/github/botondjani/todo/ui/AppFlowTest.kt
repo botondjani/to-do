@@ -75,7 +75,7 @@ class AppFlowTest {
 
         rule.onNode(isToggleable()).performClick()
         waitFor("Visszavonás")
-        rule.waitUntilDoesNotExist(hasText("Emailek kiküldése péntekig"), 5_000)
+        waitFor("Ma kész (1)") // finished items stay visible at the bottom
         rule.onNodeWithText("Visszavonás").performClick()
         waitFor("Emailek kiküldése péntekig")
     }

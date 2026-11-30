@@ -15,31 +15,40 @@ import kotlin.math.sqrt
 
 private const val RATE = 16_000
 private const val CHUNK_MS = 100
-
-/** Voice activity thresholds on 100 ms chunks of 16-bit samples. */
-private const val LOUD_RMS = 700.0
 private const val PAUSE_MS = 1_500
-private const val NOTHING_SAID_MS = 7_000
+private const val NOTHING_SAID_MS = 8_000
 private const val MAX_MS = 30_000
 
+/** Below this peak the microphone gives no real sound at all (muted, taken by another app). */
+const val DEAD_MIC_RMS = 40.0
+
+class Recording(val wav: ByteArray, val peakRms: Double)
+
+/** Speech = clearly above the room's noise, measured in the first 300 ms. Mics differ a lot in level. */
+fun speechThreshold(noiseRms: Double) = maxOf(noiseRms * 2.5, 120.0)
+
 /**
- * Records one utterance for Gemini: stops after a pause following speech, on [stop], or after 30 s.
- * Returns a 16 kHz mono WAV, or null if nothing was said. Needs RECORD_AUDIO.
+ * Records one utterance for Gemini: stops after a pause following speech, on [stop], or after 8 s without
+ * anything clearly louder than the background (30 s at most). The audio is always returned; Gemini decides
+ * whether something was said. Needs RECORD_AUDIO.
  */
 @SuppressLint("MissingPermission") // checked by the caller
-suspend fun recordUtterance(onLevel: (Float) -> Unit, stop: () -> Boolean): ByteArray? = withContext(Dispatchers.IO) {
+suspend fun recordUtterance(onLevel: (Float) -> Unit, stop: () -> Boolean): Recording = withContext(Dispatchers.IO) {
     val chunk = RATE * CHUNK_MS / 1000
     val minBuffer = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+    // MIC (with the phone's gain control) is much louder than VOICE_RECOGNITION on many phones.
     val recorder = AudioRecord(
-        MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+        MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
         maxOf(minBuffer, chunk * 4),
     )
     val pcm = ByteArrayOutputStream()
     val samples = ShortArray(chunk)
     val bytes = ByteBuffer.allocate(chunk * 2).order(ByteOrder.LITTLE_ENDIAN)
+    var noise = 0.0
     var heard = false
     var quietMs = 0
     var elapsed = 0
+    var peak = 0.0
     recorder.startRecording()
     try {
         while (currentCoroutineContext().isActive && !stop() && elapsed < MAX_MS) {
@@ -53,9 +62,16 @@ suspend fun recordUtterance(onLevel: (Float) -> Unit, stop: () -> Boolean): Byte
             }
             pcm.write(bytes.array(), 0, n * 2)
             val rms = sqrt(sum / n)
-            onLevel((rms / (LOUD_RMS * 4)).toFloat().coerceIn(0f, 1f))
+            peak = maxOf(peak, rms)
             elapsed += CHUNK_MS
-            if (rms > LOUD_RMS) {
+            if (elapsed <= 300) {
+                noise += rms / 3
+                onLevel(0f)
+                continue
+            }
+            val threshold = speechThreshold(noise)
+            onLevel((rms / (threshold * 3)).toFloat().coerceIn(0f, 1f))
+            if (rms > threshold) {
                 heard = true
                 quietMs = 0
             } else {
@@ -68,7 +84,7 @@ suspend fun recordUtterance(onLevel: (Float) -> Unit, stop: () -> Boolean): Byte
         recorder.stop()
         recorder.release()
     }
-    if (heard || stop()) wav(pcm.toByteArray()) else null
+    Recording(wav(pcm.toByteArray()), peak)
 }
 
 /** 44-byte RIFF header + PCM. */

@@ -79,7 +79,7 @@ fun ItemList(
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 230.dp)) {
         items(items, key = { it.id }) { item ->
             ItemRow(
                 item = item,
@@ -102,9 +102,11 @@ fun ItemRow(
     onDone: (() -> Unit)?,
     modifier: Modifier = Modifier,
     hint: String? = null,
+    /** Untick a finished item. */
+    onReopen: (() -> Unit)? = null,
 ) {
     var done by remember(item.id, item.status) { mutableStateOf(item.status == ItemStatus.DONE) }
-    val alpha by animateFloatAsState(if (done) 0.4f else 1f, tween(200), label = "done")
+    val alpha by animateFloatAsState(if (done) 0.65f else 1f, tween(200), label = "done")
     val haptic = LocalHapticFeedback.current
     Tile(onClick = onClick, modifier = modifier.alpha(alpha), accent = category?.let { Color(it.color) }) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -122,7 +124,9 @@ fun ItemRow(
             CheckCircle(
                 checked = done,
                 onCheckedChange = {
-                    if (!done && onDone != null) {
+                    if (done && onReopen != null) {
+                        onReopen()
+                    } else if (!done && onDone != null) {
                         done = true
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         onDone()

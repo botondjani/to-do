@@ -37,13 +37,13 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/** Round tick: 48 dp touch target, 26 dp circle, orange fill when done. */
+/** Round tick: 52 dp touch target, 30 dp circle, orange fill when done. */
 @Composable
 fun CheckCircle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val scale by animateFloatAsState(if (checked) 1f else 0.6f, label = "check")
     Box(
         modifier
-            .size(48.dp)
+            .size(52.dp)
             .toggleable(
                 value = checked,
                 onValueChange = onCheckedChange,
@@ -55,13 +55,13 @@ fun CheckCircle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: 
     ) {
         Box(
             Modifier
-                .size(26.dp)
+                .size(30.dp)
                 .background(if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, CircleShape)
                 .border(2.dp, if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.outline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
-                Icon(Icons.Default.Check, contentDescription = null, Modifier.size(18.dp).scale(scale), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Icon(Icons.Default.Check, contentDescription = null, Modifier.size(20.dp).scale(scale), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
     }

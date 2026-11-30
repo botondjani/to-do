@@ -41,6 +41,7 @@ import androidx.glance.layout.width
 import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import io.github.botondjani.todo.App
@@ -81,6 +82,7 @@ private class WidgetData(
     val habits: List<Pair<Habit, Boolean>>,
     val checklist: List<ChecklistItem>,
     val categories: Map<Long, Category>,
+    val done: List<Item>,
 )
 
 private suspend fun load(context: Context): WidgetData {
@@ -99,6 +101,7 @@ private suspend fun load(context: Context): WidgetData {
         habits = habits,
         checklist = checklistOpen(now, app.settings.current().checklistTime, dao.checklistItems().first(), dao.checklistTicks().first()),
         categories = dao.categories().first().associateBy { it.id },
+        done = dao.doneSinceNow(today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()),
     )
 }
 
@@ -121,12 +124,12 @@ private fun Tick(done: Boolean, label: String, onTick: androidx.glance.action.Ac
         ImageProvider(if (done) R.drawable.ic_check_circle else R.drawable.ic_ring),
         contentDescription = label,
         colorFilter = ColorFilter.tint(if (done) GlanceTheme.colors.primaryContainer else tint),
-        modifier = GlanceModifier.size(26.dp).clickable(onTick),
+        modifier = GlanceModifier.size(32.dp).clickable(onTick),
     )
 }
 
 @Composable
-private fun RoundButton(icon: Int, label: String, intent: Intent, size: Int = 40) {
+private fun RoundButton(icon: Int, label: String, intent: Intent, size: Int = 52) {
     Box(
         GlanceModifier.size(size.dp).cornerRadius((size / 2).dp).background(GlanceTheme.colors.primaryContainer).clickable(actionStartActivity(intent)),
         contentAlignment = Alignment.Center,
@@ -187,7 +190,7 @@ class TodayWidget : GlanceAppWidget() {
                         }
                     }
                 }
-                if (data.todos.isEmpty() && data.habits.isEmpty() && data.checklist.isEmpty()) {
+                if (data.todos.isEmpty() && data.habits.isEmpty() && data.checklist.isEmpty() && data.done.isEmpty()) {
                     item { Text("Nincs mára teendő. Élvezd.", style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurfaceVariant)) }
                 }
                 items(data.todos, itemId = { it.id }) { item ->
@@ -206,12 +209,28 @@ class TodayWidget : GlanceAppWidget() {
                     item {
                         Text("Szokások", modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
                     }
-                    items(data.habits, itemId = { -it.first.id }) { (habit, done) ->
+                    items(data.habits, itemId = { -it.first.id - 1_000_000 }) { (habit, done) ->
                         Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                             ColorBar(habit.categoryId?.let { data.categories[it] })
                             Spacer(GlanceModifier.width(8.dp))
                             Text(habit.title, maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurface))
                             Tick(done, "Szokás: ${habit.title}", actionRunCallback<HabitAction>(actionParametersOf(ItemKey to habit.id)))
+                        }
+                    }
+                }
+                if (data.done.isNotEmpty()) {
+                    item {
+                        Text("Ma kész (${data.done.size})", modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
+                    }
+                    items(data.done, itemId = { -it.id }) { item ->
+                        Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ColorBar(item.categoryId?.let { data.categories[it] })
+                            Spacer(GlanceModifier.width(8.dp))
+                            Text(
+                                item.title, maxLines = 1, modifier = GlanceModifier.defaultWeight(),
+                                style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurfaceVariant, textDecoration = TextDecoration.LineThrough),
+                            )
+                            Tick(true, "Visszanyitás: ${item.title}", actionRunCallback<ReopenAction>(actionParametersOf(ItemKey to item.id)))
                         }
                     }
                 }
@@ -259,7 +278,7 @@ class NextWidget : GlanceAppWidget() {
                 )
             }
             Spacer(GlanceModifier.width(8.dp))
-            RoundButton(R.drawable.ic_mic, "Hangrögzítés", captureIntent(context), size = 36)
+            RoundButton(R.drawable.ic_mic, "Hangrögzítés", captureIntent(context), size = 48)
         }
     }
 }
@@ -270,6 +289,16 @@ class DoneAction : ActionCallback {
         val id = parameters[ItemKey] ?: return
         val dao = (context.applicationContext as App).db.dao()
         dao.item(id)?.let { dao.upsert(it.copy(status = ItemStatus.DONE, completedAt = Instant.now())) }
+        updateWidgets(context)
+    }
+}
+
+/** Untick a finished todo from a widget. */
+class ReopenAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[ItemKey] ?: return
+        val dao = (context.applicationContext as App).db.dao()
+        dao.item(id)?.let { dao.upsert(it.copy(status = ItemStatus.OPEN, completedAt = null)) }
         updateWidgets(context)
     }
 }

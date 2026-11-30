@@ -101,13 +101,15 @@ private fun CaptureScreen(onClose: () -> Unit) {
         if (key != null && online) {
             stopRequested = false
             state = CaptureState.Listening("Hallgatlak…", manualStop = true)
-            val wav = recordUtterance(
+            val recording = recordUtterance(
                 onLevel = { level -> (state as? CaptureState.Listening)?.let { state = it.copy(level = level) } },
                 stop = { stopRequested },
-            ) ?: run {
-                state = CaptureState.Failed("Nem hallottam semmit. Próbáld újra.")
+            )
+            if (recording.peakRms < DEAD_MIC_RMS) {
+                state = CaptureState.Failed("Nem jön hang a mikrofonból. Lehet, hogy másik app használja (pl. hívás, felvétel). Próbáld újra.")
                 return@LaunchedEffect
             }
+            val wav = recording.wav
             state = CaptureState.Thinking
             val categories = dao.categories().first()
             val now = LocalDateTime.now()
@@ -129,6 +131,10 @@ private fun CaptureScreen(onClose: () -> Unit) {
                 ChecklistItem(title = tidyTitle(it.result.title!!, names), date = it.result.deadlineDate ?: now.toLocalDate().plusDays(1))
             }
             if (todos.isEmpty() && checks.isEmpty()) {
+                if (transcript.isBlank()) {
+                    state = CaptureState.Failed("Nem hallottam semmit. Beszélj közelebb a telefonhoz, vagy nyomd a „Kész”-t, ha végeztél.")
+                    return@LaunchedEffect
+                }
                 save(listOf(withReminder(parse(transcript, categories, now, currentPlaces, names).toItem().copy(rawText = transcript))))
             } else {
                 save(todos, checks)

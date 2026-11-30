@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LargeFloatingActionButton
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
@@ -158,6 +160,8 @@ fun AppRoot(
     }
     val now = resumes.let { LocalDateTime.now() }
     val sorted = todos?.sortedForDisplay(now)
+    val todayStart = now.toLocalDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+    val doneToday by remember(todayStart) { dao.doneSince(todayStart) }.collectAsStateWithLifecycle(emptyList())
 
     fun write(block: suspend AppDao.() -> Unit) {
         app.scope.launch { dao.block() }
@@ -354,12 +358,12 @@ fun AppRoot(
                             Icon(Icons.Default.Add, contentDescription = "Új szokás")
                         }
                     } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES, Screen.REVIEW, Screen.CHECKLIST)) {
-                        // Same size; typing in the bottom corner, voice above it.
-                        FloatingActionButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java)) }) {
-                            Icon(painterResource(R.drawable.ic_mic), contentDescription = "Hangrögzítés")
+                        // Same size, large; typing in the bottom corner, voice above it.
+                        LargeFloatingActionButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java)) }) {
+                            Icon(painterResource(R.drawable.ic_mic), contentDescription = "Hangrögzítés", Modifier.size(36.dp))
                         }
-                        FloatingActionButton(onClick = { editing = newItem() }) {
-                            Icon(Icons.Default.Add, contentDescription = "Új elem")
+                        LargeFloatingActionButton(onClick = { editing = newItem() }) {
+                            Icon(Icons.Default.Add, contentDescription = "Új elem", Modifier.size(36.dp))
                         }
                     }
                 }
@@ -385,6 +389,8 @@ fun AppRoot(
                         now = now,
                         onClick = { editing = it },
                         onDone = ::complete,
+                        doneToday = doneToday,
+                        onReopen = { item -> write { upsert(item.copy(status = ItemStatus.OPEN, completedAt = null)) } },
                         checklist = notifySettings?.let { checklistOpen(now, it.checklistTime, checklist, checklistTicks) }.orEmpty(),
                         onChecklistTick = { item -> write { tick(ChecklistTick(item.id, now.toLocalDate())) } },
                         focus = reviews.firstOrNull { it.weekStart == weekStart(now.toLocalDate()).minusWeeks(1) }?.focus.orEmpty(),

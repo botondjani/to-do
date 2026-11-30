@@ -26,6 +26,13 @@ interface AppDao {
     @Query("SELECT * FROM items WHERE type = 'TODO' AND status = 'OPEN'")
     suspend fun openTodosNow(): List<Item>
 
+    /** Finished since [since] (today's "Ma kész"), newest first. */
+    @Query("SELECT * FROM items WHERE status = 'DONE' AND completedAt >= :since ORDER BY completedAt DESC")
+    fun doneSince(since: Instant): Flow<List<Item>>
+
+    @Query("SELECT * FROM items WHERE status = 'DONE' AND completedAt >= :since ORDER BY completedAt DESC")
+    suspend fun doneSinceNow(since: Instant): List<Item>
+
     @Query("SELECT * FROM items WHERE aiPending = 1")
     suspend fun aiPendingItems(): List<Item>
 

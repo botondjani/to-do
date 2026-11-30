@@ -41,6 +41,9 @@ fun TodayScreen(
     now: LocalDateTime,
     onClick: (Item) -> Unit,
     onDone: (Item) -> Unit,
+    /** Finished today, shown at the bottom so the day's work stays visible. */
+    doneToday: List<Item>,
+    onReopen: (Item) -> Unit,
     /** Morning "ne hagyd otthon" items still to tick. */
     checklist: List<ChecklistItem>,
     onChecklistTick: (ChecklistItem) -> Unit,
@@ -67,12 +70,12 @@ fun TodayScreen(
     if (today == null) return
     val date = now.toLocalDate()
     val todayHabits = habits.filter { val done = habitDone[it.id].orEmpty(); it.dueToday(done, date) || date in done }
-    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty()) {
+    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty()) {
         EmptyState(EMPTY)
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 230.dp)) {
         if (checklist.isNotEmpty()) {
             item(key = "checklist") { ChecklistCard(checklist, onChecklistTick) }
         }
@@ -108,6 +111,12 @@ fun TodayScreen(
                     s.item, byId[s.item.categoryId], now, { onClick(s.item) }, { onDone(s.item) }, Modifier.animateItem(),
                     hint = "${timeLabel(s.from.toLocalTime())}–${timeLabel(s.to.toLocalTime())} szabad · ≈${s.item.durationMinutes ?: DEFAULT_MINUTES} p",
                 )
+            }
+        }
+        if (doneToday.isNotEmpty()) {
+            item(key = "done") { SectionTitle("Ma kész (${doneToday.size})") }
+            items(doneToday, key = { "d${it.id}" }) { item ->
+                ItemRow(item, byId[item.categoryId], now, { onClick(item) }, null, Modifier.animateItem(), onReopen = { onReopen(item) })
             }
         }
     }
