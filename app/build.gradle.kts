@@ -68,6 +68,7 @@ dependencies {
     implementation(libs.glance.appwidget)
     implementation(libs.datastore.preferences)
     implementation(libs.work.runtime)
+    implementation(libs.play.services.location)
     ksp(libs.room.compiler)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

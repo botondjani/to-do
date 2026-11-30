@@ -49,4 +49,16 @@ data class Item(
     /** Linked big goal (and optionally one of its milestones). */
     val goalId: Long? = null,
     val milestoneId: Long? = null,
+    /** "ha a boltnál vagy": reminds on arrival. */
+    val placeId: Long? = null,
+)
+
+/** A saved place for arrival reminders ("Jelenlegi helyem mentése"). */
+@Entity(tableName = "places")
+data class Place(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusMeters: Float = 150f,
 )

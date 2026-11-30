@@ -3,6 +3,7 @@ package io.github.botondjani.todo.capture
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
+import io.github.botondjani.todo.data.Place
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -18,6 +19,7 @@ data class Parsed(
     val time: LocalTime? = null,
     /** Time without "-ig": an appointment, not a deadline. */
     val scheduled: Boolean = false,
+    val placeId: Long? = null,
 ) {
     fun toItem(): Item {
         val todo = type == ItemType.TODO
@@ -30,6 +32,7 @@ data class Parsed(
             deadlineDate = date.takeIf { todo && !appointment },
             deadlineTime = time.takeIf { todo && !appointment && date != null },
             scheduledAt = if (appointment) date.atTime(time) else null,
+            placeId = placeId.takeIf { todo },
         )
     }
 }
@@ -56,6 +59,8 @@ private val categoryAfter = setOf(
     "alatt", "alá", "kategória", "kategóriába", "kategóriában", "kategóriához", "projekt", "projektbe", "projektben",
     "projekthez", "lista", "listára", "listába", "listához",
 )
+private val placeBefore = setOf("ha", "a", "az", "amikor", "mikor")
+private val placeAfter = setOf("vagy", "leszel", "jársz", "vagyok", "leszek")
 private val leadingFillers = setOf(
     "új", "teendő", "feladat", "teendőként", "feladatként", "emlékeztess", "emlékeztető", "hogy", "kell",
 )
@@ -66,7 +71,7 @@ private val dayPartWords = pmWords + setOf("reggel", "délelőtt", "éjjel")
  * Rule-based Hungarian parser for offline capture. Unknown parts stay in the title.
  * Example: "a startupok alatt új teendő, emailek kiküldése péntekig".
  */
-fun parse(text: String, categories: List<Category>, now: LocalDateTime): Parsed {
+fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: List<Place> = emptyList()): Parsed {
     val raw = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val words = raw.map { it.lowercase().trim(',', '.', '!', '?', ':', ';') }
     val used = BooleanArray(words.size)
@@ -98,6 +103,36 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime): Parsed 
             words[i] == "fontos" -> { priority = priority ?: 4; use(i) }
             words[i] == "ráér" -> { priority = 2; use(i) }
         }
+    }
+
+    /** Index range of [name] in the words (suffixed last word allowed), or null. */
+    fun find(name: String): IntRange? {
+        val parts = name.lowercase().split(Regex("\\s+"))
+        val last = parts.last()
+        val bases = listOf(last) + if (last.length > 3 && last.last() in "ae") {
+            listOf(last.dropLast(1) + if (last.last() == 'a') "á" else "é")
+        } else {
+            emptyList()
+        }
+        for (i in words.indices) {
+            val end = i + parts.size - 1
+            if (end >= words.size || (i..end).any { used[it] }) continue
+            val prefixOk = (0 until parts.size - 1).all { words[i + it] == parts[it] }
+            if (prefixOk && bases.any { words[end].startsWith(it) && words[end].removePrefix(it) in categorySuffixes }) return i..end
+        }
+        return null
+    }
+
+    // Place ("ha a boltnál vagy")
+    var placeId: Long? = null
+    for (place in places) {
+        val range = find(place.name) ?: continue
+        placeId = place.id
+        range.forEach { use(it) }
+        var b = range.first - 1
+        while (free(b) && words[b] in placeBefore) use(b--)
+        if (free(range.last + 1) && words[range.last + 1] in placeAfter) use(range.last + 1)
+        break
     }
 
     // Category
@@ -227,6 +262,7 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime): Parsed 
         date = date,
         time = time,
         scheduled = time != null && !until,
+        placeId = placeId,
     )
 }
 

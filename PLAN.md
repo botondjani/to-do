@@ -13,7 +13,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 | 6 | Szokások + időmérő | Habit, HabitLog, gyakoriságok, heti haladás, streak, TimeSession | Streak és heti haladás (pl. 2/3) nap- és hétváltáskor is helyes | kész, tesztelve (streak, heti haladás, időmérő); telefonon ellenőrizendő |
 | 7 | Célok | Goal → Milestone → Item, „Javasolj lépéseket” egyenkénti elfogadással, Trófeafal | Teljesített cél dátummal a Trófeafalon | kész, tesztelve (haladás, teljesítés → trófea, törlés); telefonon ellenőrizendő |
 | 8 | Heti összegzés | Ütemezett értesítés, végigvezetett review, rekord, AI-összefoglaló, lista megosztása képként | Egy teljes review végigvihető, a kép megosztható | kész, tesztelve (statisztika, rekord, emlékeztető időzítése); megosztás telefonon ellenőrizendő |
-| 9 | Helyszín | Mentett helyek (Place), geofence, háttérbeli helyhozzáférés | A „boltnál” emlékeztető megérkezéskor szól | |
+| 9 | Helyszín | Mentett helyek (Place), geofence, háttérbeli helyhozzáférés | A „boltnál” emlékeztető megérkezéskor szól | kész, tesztelve (értelmező, helyek); geofence csak telefonon ellenőrizhető |
 | 10 | Mentés | JSON export és import | Export → adatok törlése → import után minden adat visszajön | |
 
 ## Döntések (a spec kiegészítése)
@@ -34,7 +34,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Időmérő:** egyszerre csak egy fut; új indítása leállítja a futót. A futó mérés az adatbázisban él (appbezárást túléli), a fejléc alatti sávban látszik és állítható le. Teendőnél a szerkesztőből indítható, a mért idő ott látszik.
 - **Szokások:** pipálás minden szokásnál; időméréses szokásnál a leállított mérés is teljesítésnek számít (a mért idővel). Sorozat: napi → nap, adott napokon → alkalom (a kihagyott nem ütemezett nap nem töri), heti N× → hét. A mai, még nem teljesített nap/hét nem töri a sorozatot.
 - **Ismétlődő teendők:** nincsenek az MVP-ben.
-- **Helyszín:** mentett helyek listája („jelenlegi helyem mentése”), térképválasztó nélkül.
+- **Helyszín:** mentett helyek listája („jelenlegi helyem mentése”, 150 m sugár), térképválasztó nélkül. Geofence csak olyan helyre, amihez nyitott teendő tartozik; belépéskor az ottani teendők értesítést kapnak (csendes órában/némításkor nem). Hangból: „ha a boltnál vagy …”, „… a boltban”. Kell hozzá a „Mindig” helyhozzáférés.
 - **Új elem a Ma nézetből:** mai határidőt kap, különben nem látszana ott.
 - **Lista:** minden elem külön csempe, kerek pipa jobb oldalon (egyértelmű, melyik pipa melyik elemé); prioritás kis jelvény a második sorban (P3 nem látszik, P4–5 narancs).
 - **Rögzítés:** mikrofon gomb (nagy) + szöveges „+” (kicsi) a Ma/Összes/Beérkezett/Ötletek nézeten; a hangrögzítés külön, zárolt képernyőn is megjelenő ablak.

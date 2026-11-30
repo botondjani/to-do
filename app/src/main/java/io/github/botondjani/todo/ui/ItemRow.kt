@@ -11,6 +11,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.botondjani.todo.data.Place
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
@@ -45,6 +48,9 @@ import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.displayedPriority
 import io.github.botondjani.todo.data.isOverdue
 import java.time.LocalDateTime
+
+/** Saved places by id, for showing an item's place without threading the list everywhere. */
+val LocalPlaces = staticCompositionLocalOf<Map<Long, Place>> { emptyMap() }
 
 @Composable
 fun EmptyState(text: String) {
@@ -130,7 +136,8 @@ fun ItemRow(
 @Composable
 fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
     val showsPriority = item.type == ItemType.TODO && displayedPriority(item, now) != 3
-    if (!showsPriority && category == null && item.deadlineDate == null && item.scheduledAt == null) return
+    val place = item.placeId?.let { LocalPlaces.current[it] }
+    if (!showsPriority && category == null && item.deadlineDate == null && item.scheduledAt == null && place == null) return
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(color = muted)) {
@@ -145,6 +152,10 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
             item.scheduledAt?.let { at ->
                 Icon(Icons.Default.DateRange, contentDescription = "Időpont", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(deadlineLabel(at.toLocalDate(), at.toLocalTime(), now.toLocalDate()), color = MaterialTheme.colorScheme.onSurface)
+            }
+            if (place != null) {
+                Icon(Icons.Default.Place, contentDescription = "Helyszín", Modifier.size(12.dp))
+                Text(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             item.deadlineDate?.let { date ->
                 Text(

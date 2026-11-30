@@ -93,7 +93,7 @@ object Reminders {
     private fun canNotify(context: Context) =
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun post(context: Context, item: Item, category: Category?, group: String?) {
+    fun post(context: Context, item: Item, category: Category?, group: String?) {
         if (!canNotify(context)) return
         val decide = needsDecision(item)
         val text = when {

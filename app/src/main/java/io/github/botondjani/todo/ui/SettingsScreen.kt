@@ -35,6 +35,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
+import io.github.botondjani.todo.data.Place
+import io.github.botondjani.todo.location.Geofences
+import androidx.compose.runtime.rememberCoroutineScope
 import io.github.botondjani.todo.calendar.CalendarInfo
 import io.github.botondjani.todo.calendar.CalendarSync
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +100,8 @@ fun SettingsScreen() {
         ReviewTime(s.reviewTime) { time -> update { it.copy(reviewTime = time) } }
 
         CalendarSection()
+
+        PlacesSection()
 
         GeminiSection()
 
@@ -250,4 +255,65 @@ private fun ReviewTime(time: LocalTime, onChange: (LocalTime) -> Unit) {
             text = { TimePicker(state) },
         )
     }
+}
+
+@Composable
+private fun PlacesSection() {
+    val context = LocalContext.current
+    val app = context.applicationContext as App
+    val places by remember { app.db.dao().places() }.collectAsStateWithLifecycle(emptyList())
+    var canUse by remember { mutableStateOf(Geofences.canUseLocation(context)) }
+    var canWatch by remember { mutableStateOf(Geofences.canWatch(context)) }
+    val refresh = {
+        canUse = Geofences.canUseLocation(context)
+        canWatch = Geofences.canWatch(context)
+    }
+    val foreground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
+    val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
+    var name by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    Section("Helyek")
+    Text("Érkezéskor szólok a hozzá kötött teendőkről („ha a boltnál vagy”).", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    places.forEach { place ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(place.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            TextButton(onClick = { app.scope.launch { app.db.dao().delete(place) } }) { Text("Törlés") }
+        }
+    }
+    if (!canUse) {
+        Button(onClick = { foreground.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) {
+            Text("Helyhozzáférés engedélyezése")
+        }
+        return
+    }
+    if (!canWatch) {
+        Text("Hogy érkezéskor is szóljak, a helyhozzáférést „Mindig” értékre kell állítani.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) { Text("Mindig engedélyezés") }
+    }
+    OutlinedTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = { Text("Hely neve (pl. bolt)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Button(
+        onClick = {
+            status = "Keresem, hol vagy…"
+            scope.launch {
+                val location = Geofences.currentLocation(context)
+                status = if (location == null) {
+                    "Nem találom a helyed. Kint jobb a jel."
+                } else {
+                    app.db.dao().insert(Place(name = name.trim(), latitude = location.latitude, longitude = location.longitude))
+                    name = ""
+                    "Mentve."
+                }
+            }
+        },
+        enabled = name.isNotBlank(),
+    ) { Text("Jelenlegi helyem mentése") }
+    status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 }

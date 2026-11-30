@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
+import io.github.botondjani.todo.data.Place
 import io.github.botondjani.todo.notify.withReminder
 import java.time.Instant
 import java.time.LocalDate
@@ -64,6 +65,7 @@ fun ItemEditor(
     onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
     measuredSeconds: Long = 0,
+    places: List<Place> = LocalPlaces.current.values.toList(),
     timerRunning: Boolean = false,
     /** Null: no timer (new item, idea, capture). */
     onTimer: (() -> Unit)? = null,
@@ -132,6 +134,15 @@ fun ItemEditor(
                         },
                         leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) },
                     )
+                }
+                if (places.isNotEmpty()) {
+                    Label("Helyszín (szól, ha odaérsz)")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(item.placeId == null, onClick = { item = item.copy(placeId = null) }, label = { Text("Nincs") })
+                        places.forEach { place ->
+                            FilterChip(item.placeId == place.id, onClick = { item = item.copy(placeId = place.id) }, label = { Text(place.name) })
+                        }
+                    }
                 }
                 Label("Becsült idő")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

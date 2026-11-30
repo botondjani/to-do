@@ -167,6 +167,29 @@ interface AppDao {
     @Query("UPDATE items SET milestoneId = NULL WHERE milestoneId = :milestoneId")
     suspend fun unlinkMilestone(milestoneId: Long)
 
+    // Places
+
+    @Query("SELECT * FROM places ORDER BY name COLLATE NOCASE")
+    fun places(): Flow<List<Place>>
+
+    @Insert
+    suspend fun insert(place: Place): Long
+
+    @Transaction
+    suspend fun delete(place: Place) {
+        unlinkPlace(place.id)
+        deletePlace(place)
+    }
+
+    @Delete
+    suspend fun deletePlace(place: Place)
+
+    @Query("UPDATE items SET placeId = NULL WHERE placeId = :placeId")
+    suspend fun unlinkPlace(placeId: Long)
+
+    @Query("SELECT * FROM items WHERE placeId = :placeId AND status = 'OPEN' AND type = 'TODO'")
+    suspend fun openTodosAt(placeId: Long): List<Item>
+
     // Weekly review
 
     @Query("SELECT * FROM items")
@@ -237,10 +260,10 @@ class Converters {
 @Database(
     entities = [
         Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class,
-        Goal::class, Milestone::class, Achievement::class, WeeklyReview::class,
+        Goal::class, Milestone::class, Achievement::class, WeeklyReview::class, Place::class,
     ],
-    version = 7,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+    version = 8,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

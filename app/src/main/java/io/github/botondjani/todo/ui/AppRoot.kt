@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,6 +120,7 @@ fun AppRoot(
     val milestones by remember { dao.milestones() }.collectAsStateWithLifecycle(emptyList())
     val goalItems by remember { dao.goalItems() }.collectAsStateWithLifecycle(emptyList())
     val achievements by remember { dao.achievements() }.collectAsStateWithLifecycle(null)
+    val places by remember { dao.places() }.collectAsStateWithLifecycle(emptyList())
     val habitDone = remember(logs) { logs.groupBy { it.habitId }.mapValues { (_, l) -> l.map { it.date }.toSet() } }
 
     var screen by rememberSaveable { mutableStateOf(Screen.TODAY) }
@@ -228,6 +230,7 @@ fun AppRoot(
         steps = emptyList()
     }
 
+    CompositionLocalProvider(LocalPlaces provides places.associateBy { it.id }) {
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
@@ -472,6 +475,7 @@ fun AppRoot(
     }
 
     sharing?.let { (title, subtitle, lines) -> SharePreview(title, subtitle, lines) { sharing = null } }
+    }
 
     editingGoal?.let { goal ->
         TitleDateEditor(

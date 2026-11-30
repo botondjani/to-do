@@ -51,6 +51,14 @@ class GoalsTest {
         assertEquals(emptyList<Milestone>(), dao.milestones().first())
     }
 
+    @Test fun deletingPlaceKeepsTodo() = runBlocking {
+        val placeId = dao.insert(Place(name = "bolt", latitude = 47.5, longitude = 19.0))
+        val itemId = dao.insert(Item(title = "Tej", placeId = placeId))
+        assertEquals(listOf(itemId), dao.openTodosAt(placeId).map { it.id })
+        dao.delete(dao.places().first().single())
+        assertNull(dao.item(itemId)!!.placeId)
+    }
+
     @Test fun deletingMilestoneKeepsTodoOnGoal() = runBlocking {
         dao.upsert(Goal(id = 1, title = "Cél"))
         val milestone = Milestone(id = 5, goalId = 1, title = "Lépés")

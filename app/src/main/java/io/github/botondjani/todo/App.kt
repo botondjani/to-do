@@ -6,6 +6,7 @@ import io.github.botondjani.todo.ai.AiWorker
 import io.github.botondjani.todo.calendar.CalendarSync
 import io.github.botondjani.todo.data.AppDatabase
 import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.location.Geofences
 import io.github.botondjani.todo.data.SettingsStore
 import io.github.botondjani.todo.notify.Reminders
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,11 @@ class App : Application() {
         scope.launch {
             combine(db.dao().aiPendingCount(), settings.geminiKey, settings.geminiModel) { count, key, _ -> count > 0 && key != null }
                 .collect { if (it) AiWorker.enqueue(this@App) }
+        }
+        // Arrival reminders follow the todos and the saved places.
+        scope.launch {
+            combine(db.dao().openTodos(), db.dao().places()) { items, places -> items to places }
+                .collect { (items, places) -> Geofences.sync(this@App, items, places) }
         }
         // Appointments follow the todos into the calendar (also when the calendar choice changes).
         scope.launch {

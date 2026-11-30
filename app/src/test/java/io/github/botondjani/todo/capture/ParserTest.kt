@@ -98,6 +98,16 @@ class ParserTest {
     }
 
     @Test
+    fun placeReminders() {
+        val places = listOf(io.github.botondjani.todo.data.Place(1, "bolt", 0.0, 0.0), io.github.botondjani.todo.data.Place(2, "iroda", 0.0, 0.0))
+        assertTrue(parse("ha a boltnál vagy vegyél tejet", categories, now, places) == Parsed("Vegyél tejet", placeId = 1))
+        assertTrue(parse("tej a boltban", categories, now, places) == Parsed("Tej", placeId = 1))
+        assertTrue(parse("az irodában nyomtatás holnap", categories, now, places) == Parsed("Nyomtatás", date = d(12, 1), placeId = 2))
+        assertTrue(parse("boltos ötlet", categories, now, places).placeId == 1L) // suffix rule: accepted
+        assertTrue(parse("tejet venni", categories, now, places).placeId == null)
+    }
+
+    @Test
     fun ideaHasNoDeadline() {
         val item = parse("ötlet holnap valami", categories, now).toItem()
         assertTrue(item.type == ItemType.IDEA && item.deadlineDate == null)

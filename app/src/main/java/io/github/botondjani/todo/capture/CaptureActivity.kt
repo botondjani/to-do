@@ -51,6 +51,8 @@ private fun CaptureScreen(onClose: () -> Unit) {
     val dao = app.db.dao()
     val categories by remember { dao.categories() }.collectAsStateWithLifecycle(emptyList())
     val currentCategories by rememberUpdatedState(categories)
+    val places by remember { dao.places() }.collectAsStateWithLifecycle(emptyList())
+    val currentPlaces by rememberUpdatedState(places)
     var state by remember { mutableStateOf<CaptureState>(CaptureState.Listening()) }
     var attempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -78,7 +80,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
                     onLevel = { level -> (state as? CaptureState.Listening)?.let { state = it.copy(level = level) } },
                     onResult = { text ->
                         scope.launch {
-                            val item = parse(text, currentCategories, LocalDateTime.now()).toItem()
+                            val item = parse(text, currentCategories, LocalDateTime.now(), currentPlaces).toItem()
                                 .copy(rawText = text, aiPending = true)
                                 .withReminder(null, Instant.now(), ZoneId.systemDefault())
                             state = CaptureState.Saved(item.copy(id = dao.insert(item)))
@@ -118,6 +120,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
         ItemEditor(
             initial = editing.item,
             categories = categories,
+            places = places,
             onSave = {
                 app.scope.launch { dao.upsert(it) }
                 onClose()
