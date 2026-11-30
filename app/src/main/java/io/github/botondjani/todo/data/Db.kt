@@ -257,12 +257,14 @@ class Converters {
     @TypeConverter fun toInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
 }
 
+const val DB_VERSION = 8
+
 @Database(
     entities = [
         Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class,
         Goal::class, Milestone::class, Achievement::class, WeeklyReview::class, Place::class,
     ],
-    version = 8,
+    version = DB_VERSION,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 @TypeConverters(Converters::class)

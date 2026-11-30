@@ -5,6 +5,7 @@ import androidx.room.Room
 import io.github.botondjani.todo.ai.AiWorker
 import io.github.botondjani.todo.calendar.CalendarSync
 import io.github.botondjani.todo.data.AppDatabase
+import io.github.botondjani.todo.data.DB_NAME
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.location.Geofences
 import io.github.botondjani.todo.data.SettingsStore
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class App : Application() {
-    val db by lazy { Room.databaseBuilder(this, AppDatabase::class.java, "todo.db").build() }
+    val db by lazy { Room.databaseBuilder(this, AppDatabase::class.java, DB_NAME).build() }
     val settings by lazy { SettingsStore(this) }
 
     /** Writes outlive the screen that started them. */

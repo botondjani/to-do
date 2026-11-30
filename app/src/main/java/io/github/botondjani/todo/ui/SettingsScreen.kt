@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
+import io.github.botondjani.todo.data.Backup
 import io.github.botondjani.todo.data.Place
 import io.github.botondjani.todo.location.Geofences
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,6 +103,8 @@ fun SettingsScreen() {
         CalendarSection()
 
         PlacesSection()
+
+        BackupSection()
 
         GeminiSection()
 
@@ -316,4 +319,52 @@ private fun PlacesSection() {
         enabled = name.isNotBlank(),
     ) { Text("Jelenlegi helyem mentése") }
     status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+@Composable
+private fun BackupSection() {
+    val context = LocalContext.current
+    val app = context.applicationContext as App
+    var status by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<java.io.File?>(null) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        app.scope.launch {
+            status = runCatching { context.contentResolver.openOutputStream(uri)!!.use { Backup.export(app, it) } }
+                .fold({ "Elmentve." }, { "Nem sikerült menteni." })
+        }
+    }
+    val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        app.scope.launch {
+            val staged = runCatching { Backup.stage(context, context.contentResolver.openInputStream(uri)!!) }.getOrNull()
+            if (staged == null) status = "Ez nem a Teendők mentése (vagy újabb verzióból jön)." else pending = staged
+        }
+    }
+
+    Section("Mentés")
+    Text(
+        "Minden adat csak ezen a telefonon van. Mentsd el néha fájlba (pl. Drive-ra), hogy telefoncserénél visszatölthesd.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { save.launch("teendok-${LocalDate.now()}.db") }) { Text("Mentés fájlba") }
+        TextButton(onClick = { load.launch(arrayOf("*/*")) }) { Text("Visszatöltés") }
+    }
+    status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+    pending?.let { staged ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Visszatöltés") },
+            text = { Text("Minden mostani adat lecserélődik a mentésben lévőre, és az app újraindul.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    Backup.replace(app, staged)
+                    Backup.restart(context)
+                }) { Text("Visszatöltés") }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Mégse") } },
+        )
+    }
 }
