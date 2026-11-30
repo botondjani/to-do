@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ListItem
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -88,62 +93,66 @@ fun ItemRow(
     var done by remember(item.id) { mutableStateOf(false) }
     val alpha by animateFloatAsState(if (done) 0.4f else 1f, tween(200), label = "done")
     val haptic = LocalHapticFeedback.current
-    val hasMeta = category != null || item.deadlineDate != null
-    ListItem(
-        onClick = onClick,
-        modifier = modifier.alpha(alpha),
-        leadingContent = onDone?.let { complete ->
-            {
-                Checkbox(
-                    checked = done,
-                    onCheckedChange = {
-                        if (!done) {
-                            done = true
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            complete()
-                        }
-                    },
-                )
-            }
-        },
-        supportingContent = if (hasMeta) {
-            { Meta(item, category, now) }
-        } else {
-            null
-        },
-        trailingContent = if (item.type == ItemType.TODO) {
-            { PriorityLabel(item, now) }
-        } else {
-            null
-        },
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .alpha(alpha)
+            .heightIn(min = 52.dp)
+            .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(item.title, textDecoration = if (done) TextDecoration.LineThrough else null)
-    }
-}
-
-@Composable
-private fun Meta(item: Item, category: Category?, now: LocalDateTime) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (category != null) {
-            CategoryDot(category)
-            Text(category.displayName)
-        }
-        item.deadlineDate?.let { date ->
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                deadlineLabel(date, item.deadlineTime, now.toLocalDate()),
-                color = if (isOverdue(item, now)) MaterialTheme.colorScheme.error else Color.Unspecified,
+                item.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (done) TextDecoration.LineThrough else null,
+            )
+            Meta(item, category, now)
+        }
+        if (onDone != null) {
+            Checkbox(
+                checked = done,
+                onCheckedChange = {
+                    if (!done) {
+                        done = true
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onDone()
+                    }
+                },
             )
         }
     }
 }
 
+/** Priority (todos only) · category · deadline, in one small line. */
 @Composable
-private fun PriorityLabel(item: Item, now: LocalDateTime) {
-    val shown = displayedPriority(item, now)
-    Text(
-        "P$shown",
-        Modifier.semantics { contentDescription = "Prioritás $shown" },
-        style = MaterialTheme.typography.labelLarge,
-        color = if (shown > item.priority) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+private fun Meta(item: Item, category: Category?, now: LocalDateTime) {
+    if (item.type != ItemType.TODO && category == null) return
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(color = muted)) {
+            if (item.type == ItemType.TODO) {
+                val shown = displayedPriority(item, now)
+                Text(
+                    "P$shown",
+                    Modifier.semantics { contentDescription = "Prioritás $shown" },
+                    color = if (shown > item.priority) MaterialTheme.colorScheme.primary else muted,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (category != null) {
+                CategoryDot(category)
+                Text(category.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            item.deadlineDate?.let { date ->
+                Text(
+                    deadlineLabel(date, item.deadlineTime, now.toLocalDate()),
+                    color = if (isOverdue(item, now)) MaterialTheme.colorScheme.error else muted,
+                )
+            }
+        }
+    }
 }
