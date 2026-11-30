@@ -2,7 +2,9 @@ package io.github.botondjani.todo
 
 import android.app.Application
 import androidx.room.Room
+import androidx.glance.appwidget.updateAll
 import io.github.botondjani.todo.ai.AiWorker
+import io.github.botondjani.todo.capture.TodayWidget
 import io.github.botondjani.todo.calendar.CalendarSync
 import io.github.botondjani.todo.data.AppDatabase
 import io.github.botondjani.todo.data.DB_NAME
@@ -42,6 +44,8 @@ class App : Application() {
                 .distinctUntilChanged()
                 .collect { Geofences.sync(this@App, it) }
         }
+        // The home screen list follows the todos.
+        scope.launch { db.dao().openTodos().collect { TodayWidget().updateAll(this@App) } }
         // Appointments follow the todos into the calendar (also when the calendar choice changes).
         scope.launch {
             combine(db.dao().openTodos(), settings.calendar) { items, _ -> items }.collect { CalendarSync.sync(this@App, it) }

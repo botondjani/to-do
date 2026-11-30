@@ -66,6 +66,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.room.runtime)
     implementation(libs.glance.appwidget)
+    implementation(libs.glance.material3)
     implementation(libs.datastore.preferences)
     implementation(libs.work.runtime)
     implementation(libs.play.services.location)

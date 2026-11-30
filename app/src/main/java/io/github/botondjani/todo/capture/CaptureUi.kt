@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +42,9 @@ import io.github.botondjani.todo.ui.ItemMeta
 import java.time.LocalDateTime
 
 sealed interface CaptureState {
-    data class Listening(val partial: String = "", val level: Float = 0f) : CaptureState
+    /** [manualStop]: Gemini mode, the user can say "kész" with a button. */
+    data class Listening(val partial: String = "", val level: Float = 0f, val manualStop: Boolean = false) : CaptureState
+    data object Thinking : CaptureState
     data class Failed(val message: String) : CaptureState
     data class Saved(val item: Item) : CaptureState
     data class Editing(val item: Item) : CaptureState
@@ -58,6 +61,7 @@ fun CaptureCard(
     onType: () -> Unit,
     onEdit: () -> Unit,
     onDiscard: () -> Unit,
+    onFinish: () -> Unit = {},
 ) {
     Box(
         Modifier
@@ -73,7 +77,13 @@ fun CaptureCard(
                 .padding(12.dp),
         ) {
             when (state) {
-                is CaptureState.Listening -> Panel { Listening(state, onClose) }
+                is CaptureState.Listening -> Panel { Listening(state, onClose, onFinish) }
+                CaptureState.Thinking -> Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        CircularProgressIndicator(Modifier.size(28.dp))
+                        Text("Értelmezem…", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
                 is CaptureState.Failed -> Panel { Failed(state.message, onRetry, onType) }
                 is CaptureState.Saved -> SavedCard(state.item, categories.firstOrNull { it.id == state.item.categoryId }, progress, onEdit, onDiscard)
                 is CaptureState.Editing -> Unit
@@ -96,7 +106,7 @@ private fun Panel(onClick: () -> Unit = {}, content: @Composable ColumnScope.() 
 }
 
 @Composable
-private fun ColumnScope.Listening(state: CaptureState.Listening, onCancel: () -> Unit) {
+private fun ColumnScope.Listening(state: CaptureState.Listening, onCancel: () -> Unit, onFinish: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(
             Modifier
@@ -112,7 +122,10 @@ private fun ColumnScope.Listening(state: CaptureState.Listening, onCancel: () ->
             Text("Mondd, mit kell csinálni.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) { Text("Mégse") }
+    Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = onCancel) { Text("Mégse") }
+        if (state.manualStop) Button(onClick = onFinish) { Text("Kész") }
+    }
 }
 
 @Composable

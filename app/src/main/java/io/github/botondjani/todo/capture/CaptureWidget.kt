@@ -25,7 +25,7 @@ import io.github.botondjani.todo.R
 class CaptureWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
-            GlanceTheme {
+            GlanceTheme(colors = WidgetColors) {
                 Box(
                     GlanceModifier
                         .fillMaxSize()

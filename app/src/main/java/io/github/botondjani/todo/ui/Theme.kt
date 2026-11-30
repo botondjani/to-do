@@ -17,7 +17,7 @@ import io.github.botondjani.todo.R
 private val Ink = Color(0xFF191714)
 private val Paper = Color(0xFFF5F1EA)
 
-private val Light = lightColorScheme(
+val LightColors = lightColorScheme(
     primary = Color(0xFFC83E14),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFF5B2E),
@@ -44,7 +44,7 @@ private val Light = lightColorScheme(
     outlineVariant = Color(0xFFE4DDD2),
 )
 
-private val Dark = darkColorScheme(
+val DarkColors = darkColorScheme(
     primary = Color(0xFFFF6B42),
     onPrimary = Ink,
     primaryContainer = Color(0xFFFF6B42),
@@ -102,5 +102,5 @@ private val typography = Typography().run {
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = typography, content = content)
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors, typography = typography, content = content)
 }

@@ -67,7 +67,7 @@ fun SettingsScreen() {
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        NotificationPermission()
+        StatusSection()
 
         Section("Némítás")
         val now = LocalDateTime.now()
@@ -117,7 +117,7 @@ fun SettingsScreen() {
 }
 
 @Composable
-private fun Section(title: String) {
+fun Section(title: String) {
     Text(title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 }
 
@@ -153,20 +153,6 @@ private fun QuietRow(label: String, quiet: QuietHours, onChange: (QuietHours) ->
     }
 }
 
-@Composable
-private fun NotificationPermission() {
-    val context = LocalContext.current
-    var granted by remember { mutableStateOf(Reminders.canNotify(context)) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = Reminders.canNotify(context) }
-    if (granted) return
-    Section("Értesítések")
-    Text("Most nem tudok szólni, nincs engedélyem.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (android.os.Build.VERSION.SDK_INT >= 33) {
-        Button(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Engedélyezés") }
-    } else {
-        Text("Kapcsold be a telefon beállításaiban: Alkalmazások → Teendők → Értesítések.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
 
 @Composable
 private fun CalendarSection() {

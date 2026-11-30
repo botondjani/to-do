@@ -3,6 +3,7 @@
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="40dp"
+    android:previewLayout="@layout/widget_mic_preview"
     android:minHeight="40dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="1"

@@ -12,6 +12,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.TextStyle
+import java.util.Base64
 import java.util.Locale
 
 /** Cheapest current Flash-Lite; overridable in settings. */
@@ -27,7 +28,7 @@ data class AiResult(
 )
 
 /** Bad key / quota etc.: retrying won't help until the settings change. */
-class AiRejected(message: String) : Exception(message)
+class AiRejected(val code: Int) : Exception("Gemini $code")
 
 fun prompt(item: Item, categories: List<Category>, now: LocalDateTime): String {
     val day = now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("hu"))
@@ -78,8 +79,9 @@ private fun answerText(body: String): String = JSONObject(body).getJSONArray("ca
     .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
 
 /** Parses a generateContent response for an item. */
-fun parseResponse(body: String): AiResult {
-    val json = JSONObject(answerText(body))
+fun parseResponse(body: String): AiResult = parseResult(JSONObject(answerText(body)))
+
+private fun parseResult(json: JSONObject): AiResult {
     fun str(name: String) = json.optString(name).takeIf { json.has(name) && !json.isNull(name) && it.isNotBlank() }
     return AiResult(
         title = str("title"),
@@ -114,6 +116,42 @@ fun applyResult(item: Item, result: AiResult, categories: List<Category>): Item 
 }
 
 fun callGemini(key: String, model: String, prompt: String): AiResult = parseResponse(post(key, model, requestBody(prompt)))
+
+// Voice: Gemini hears the recording and structures it in one step (online, with a key)
+
+private val audioSchema = JSONObject(schema.toString()).apply {
+    getJSONObject("properties").put("transcript", JSONObject().put("type", "STRING").put("description", "pontos leirat"))
+    put("required", JSONArray().put("title").put("transcript"))
+}
+
+fun audioPrompt(categories: List<Category>, now: LocalDateTime): String =
+    prompt(Item(title = "", rawText = "(a csatolt magyar nyelvű hangfelvétel)"), categories, now) +
+        "\n- transcript: a felvétel pontos leirata, ahogy elhangzott."
+
+/** Transcript and structured fields from a WAV recording. */
+fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String): Pair<String, AiResult> {
+    val audio = JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", Base64.getEncoder().encodeToString(wav)))
+    val body = JSONObject()
+        .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(audio).put(JSONObject().put("text", prompt)))))
+        .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseSchema", audioSchema))
+        .toString()
+    val json = JSONObject(answerText(post(key, model, body)))
+    return json.optString("transcript").trim() to parseResult(json)
+}
+
+/** "Kulcs kipróbálása": null if the key and model work, else a short reason. */
+fun testKey(key: String, model: String): String? = try {
+    answerText(post(key, model, requestBody("Válaszolj egy szóval: ok", null)))
+    null
+} catch (e: AiRejected) {
+    when (e.code) {
+        400, 401, 403 -> "A kulcs nem jó (${e.code})."
+        404 -> "Nincs ilyen modell: $model."
+        else -> "Gemini-hiba (${e.code})."
+    }
+} catch (e: IOException) {
+    "Nem érem el a Geminit. Van net?"
+}
 
 // Steps for a big goal (only on the user's request)
 
@@ -160,7 +198,7 @@ private fun post(key: String, model: String, body: String): String {
         connection.setRequestProperty("x-goog-api-key", key)
         connection.outputStream.use { it.write(body.toByteArray()) }
         val code = connection.responseCode
-        if (code in 400..499 && code != 408 && code != 429) throw AiRejected("Gemini $code")
+        if (code in 400..499 && code != 408 && code != 429) throw AiRejected(code)
         if (code !in 200..299) throw IOException("Gemini $code")
         return connection.inputStream.bufferedReader().readText()
     } finally {

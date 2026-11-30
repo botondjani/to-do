@@ -162,10 +162,11 @@ object Reminders {
 
     fun isReview(intent: Intent?) = intent?.getBooleanExtra(EXTRA_REVIEW, false) == true
 
+    fun openItemIntent(context: Context, itemId: Long): Intent =
+        Intent(context, MainActivity::class.java).putExtra(EXTRA_ITEM, itemId).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
     private fun openItem(context: Context, itemId: Long): PendingIntent = PendingIntent.getActivity(
-        context, itemId.toInt(),
-        Intent(context, MainActivity::class.java).putExtra(EXTRA_ITEM, itemId).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        context, itemId.toInt(), openItemIntent(context, itemId), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     private fun actionIntent(context: Context, itemId: Long, action: Action): PendingIntent = PendingIntent.getBroadcast(

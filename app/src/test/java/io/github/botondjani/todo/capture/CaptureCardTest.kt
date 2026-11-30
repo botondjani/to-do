@@ -46,7 +46,7 @@ class CaptureCardTest {
     }
 
     @Test fun failed() {
-        show(CaptureState.Failed(speechErrorMessage(android.speech.SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)))
+        show(CaptureState.Failed(speechErrorMessage(android.speech.SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, online = true)))
         shot("capture-failed")
     }
 

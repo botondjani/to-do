@@ -17,7 +17,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 | 10 | Mentés | Adatbázis-mentés fájlba és visszatöltés | Export → adatok törlése → import után minden adat visszajön | kész, tesztelve (export → módosítás → visszatöltés) |
 
 ## Döntések (a spec kiegészítése)
-- **Hang:** mindig az Android beszédfelismerője ír le; a kész szöveget kapja meg a Gemini strukturálásra (online), offline a szabályalapú értelmező. Egy rögzítési folyamat.
+- **Hang:** net + Gemini-kulcs esetén a Gemini kapja a felvételt (16 kHz WAV, szünetnél vagy a „Kész” gombra áll le) és egy lépésben leírja és strukturálja (ahogy a spec eredetileg is írta) — nem függ az Android magyar támogatásától. Különben az Android felismerője (Google-é, ha van): net mellett online, offline csak net nélkül; ha az offline magyar csomag hiányzik, automatikusan online próbálja; utána a szabályalapú értelmező, és a Gemini később rendez, ha tud.
 - **Gyorskártya:** azonnali mentés a szabályalapú értelmezéssel; a Gemini eredménye utólag frissíti a mezőket.
 - **Emlékeztetők:** AlarmManager (`USE_EXACT_ALARM`); WorkManager csak az AI-sorra és a heti összegzésre.
 - **Naptár:** csak app → naptár irány; az esemény emlékeztető nélkül kerül be, csak az app értesít. Választható naptár (alap: elsődleges). Kész teendő eseménye marad, törölté törlődik.
@@ -37,7 +37,9 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Helyszín:** mentett helyek listája („jelenlegi helyem mentése”, 150 m sugár), térképválasztó nélkül. Geofence csak olyan helyre, amihez nyitott teendő tartozik; belépéskor az ottani teendők értesítést kapnak (csendes órában/némításkor nem). Hangból: „ha a boltnál vagy …”, „… a boltban”. Kell hozzá a „Mindig” helyhozzáférés.
 - **Új elem a Ma nézetből:** mai határidőt kap, különben nem látszana ott.
 - **Lista:** minden elem külön csempe, kerek pipa jobb oldalon (egyértelmű, melyik pipa melyik elemé); prioritás kis jelvény a második sorban (P3 nem látszik, P4–5 narancs).
-- **Rögzítés:** mikrofon gomb (nagy) + szöveges „+” (kicsi) a Ma/Összes/Beérkezett/Ötletek nézeten; a hangrögzítés külön, zárolt képernyőn is megjelenő ablak.
+- **Rögzítés:** jobb alul „+” (szöveges), fölötte ugyanakkora mikrofon; a hangrögzítés külön, zárolt képernyőn is megjelenő ablak.
+- **Widgetek:** „Ma” (mai teendők max. 5, kipipálható, alul mikrofon és „+”) és a kicsi mikrofonos; mindkettőnek van előnézete.
+- **Beállítások → Állapot:** minden engedély/funkció ✓/✗-vel és javító gombbal; Gemini-kulcs kipróbálható.
 - **Navigáció:** oldalsó menü (a 10 nézet nem fér el alsó sávon).
 - **Nagy célok:** cél → mérföldkövek → teendők, kézzel. „Javasolj lépéseket” csak gombnyomásra, közvetlen hívás töltésjelzővel (kivétel a sor-szabály alól, mert a felhasználó vár rá); a javaslatok egyenként mérföldkőként vehetők fel. A cél teljesítése a felhasználó döntése, nem automatikus. Cél törlésekor a teendők megmaradnak, leválasztva.
 - **Gemini-kulcs:** a beállításokban marad (nem kerül az APK-ba, mert az nyilvános); az azonos aláírás miatt frissítéskor megmarad.

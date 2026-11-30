@@ -3,7 +3,6 @@ package io.github.botondjani.todo.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import io.github.botondjani.todo.R
@@ -107,6 +106,8 @@ fun AppRoot(
     onItemOpened: () -> Unit = {},
     openReview: Boolean = false,
     onReviewOpened: () -> Unit = {},
+    openNew: Boolean = false,
+    onNewOpened: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as App
@@ -227,6 +228,14 @@ fun AppRoot(
         }
     }
 
+    LaunchedEffect(openNew) {
+        if (openNew) {
+            screen = Screen.TODAY
+            editing = Item(deadlineDate = LocalDate.now())
+            onNewOpened()
+        }
+    }
+
     LaunchedEffect(openReview) {
         if (openReview) {
             screen = Screen.REVIEW
@@ -337,11 +346,12 @@ fun AppRoot(
                             Icon(Icons.Default.Add, contentDescription = "Új szokás")
                         }
                     } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES, Screen.REVIEW)) {
-                        SmallFloatingActionButton(onClick = { editing = newItem() }) {
-                            Icon(Icons.Default.Add, contentDescription = "Új elem")
-                        }
+                        // Same size; typing in the bottom corner, voice above it.
                         FloatingActionButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java)) }) {
                             Icon(painterResource(R.drawable.ic_mic), contentDescription = "Hangrögzítés")
+                        }
+                        FloatingActionButton(onClick = { editing = newItem() }) {
+                            Icon(Icons.Default.Add, contentDescription = "Új elem")
                         }
                     }
                 }

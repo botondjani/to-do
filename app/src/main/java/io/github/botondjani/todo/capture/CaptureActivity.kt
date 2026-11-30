@@ -32,6 +32,13 @@ import io.github.botondjani.todo.ui.ItemEditor
 import io.github.botondjani.todo.ui.LocalPlaces
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.launch
+import io.github.botondjani.todo.ai.applyResult
+import io.github.botondjani.todo.ai.audioPrompt
+import io.github.botondjani.todo.ai.callGeminiAudio
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import io.github.botondjani.todo.notify.withReminder
 import java.time.Instant
 import java.time.LocalDateTime
@@ -45,6 +52,8 @@ class CaptureActivity : ComponentActivity() {
         setContent { AppTheme { CaptureScreen(onClose = ::finish) } }
     }
 }
+
+private class SpeechError(val code: Int) : Exception("speech $code")
 
 @Composable
 private fun CaptureScreen(onClose: () -> Unit) {
@@ -60,39 +69,84 @@ private fun CaptureScreen(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
 
+    var stopRequested by remember { mutableStateOf(false) }
+
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) attempt++ else state = CaptureState.Failed("Mikrofon-engedély nélkül nem megy.")
     }
 
-    DisposableEffect(attempt) {
-        val recognizer = when {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> {
-                permission.launch(Manifest.permission.RECORD_AUDIO)
-                null
-            }
-            !SpeechRecognizer.isRecognitionAvailable(context) -> {
-                state = CaptureState.Failed("Nincs beszédfelismerő ezen a telefonon.")
-                null
-            }
-            else -> {
-                state = CaptureState.Listening()
-                listen(
-                    context,
-                    onPartial = { state = CaptureState.Listening(it, (state as? CaptureState.Listening)?.level ?: 0f) },
-                    onLevel = { level -> (state as? CaptureState.Listening)?.let { state = it.copy(level = level) } },
-                    onResult = { text ->
-                        scope.launch {
-                            val item = parse(text, currentCategories, LocalDateTime.now(), currentPlaces).toItem()
-                                .copy(rawText = text, aiPending = true)
-                                .withReminder(null, Instant.now(), ZoneId.systemDefault())
-                            state = CaptureState.Saved(item.copy(id = dao.insert(item)))
-                        }
-                    },
-                    onFailure = { state = CaptureState.Failed(speechErrorMessage(it)) },
-                )
-            }
+    suspend fun save(item: Item) {
+        val ready = item.withReminder(null, Instant.now(), ZoneId.systemDefault())
+        state = CaptureState.Saved(ready.copy(id = dao.insert(ready)))
+    }
+
+    // Online with a Gemini key: Gemini hears the recording (works without Android's Hungarian support).
+    // Otherwise Android's recognizer + the offline rules; Gemini tidies up later if it can.
+    LaunchedEffect(attempt) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+            return@LaunchedEffect
         }
-        onDispose { recognizer?.destroy() }
+        val online = isOnline(context)
+        val key = app.settings.geminiKey.first()
+        if (key != null && online) {
+            stopRequested = false
+            state = CaptureState.Listening("Hallgatlak…", manualStop = true)
+            val wav = recordUtterance(
+                onLevel = { level -> (state as? CaptureState.Listening)?.let { state = it.copy(level = level) } },
+                stop = { stopRequested },
+            ) ?: run {
+                state = CaptureState.Failed("Nem hallottam semmit. Próbáld újra.")
+                return@LaunchedEffect
+            }
+            state = CaptureState.Thinking
+            val categories = dao.categories().first()
+            val answer = runCatching {
+                withContext(Dispatchers.IO) { callGeminiAudio(key, app.settings.geminiModel.first(), wav, audioPrompt(categories, LocalDateTime.now())) }
+            }.getOrElse {
+                state = CaptureState.Failed("Nem értem el a Geminit. Próbáld újra, vagy írd be.")
+                return@LaunchedEffect
+            }
+            val (transcript, result) = answer
+            val ruled = parse(transcript, categories, LocalDateTime.now(), currentPlaces).toItem().copy(rawText = transcript)
+            val item = applyResult(ruled, result, categories)
+            save(item.copy(title = result.title ?: ruled.title))
+            return@LaunchedEffect
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            state = CaptureState.Failed("Nincs beszédfelismerő ezen a telefonon. Gemini-kulccsal megy, vagy írd be.")
+            return@LaunchedEffect
+        }
+        var preferOffline = !online
+        while (true) {
+            state = CaptureState.Listening()
+            val outcome = CompletableDeferred<Result<String>>()
+            val recognizer = listen(
+                context,
+                preferOffline = preferOffline,
+                onPartial = { state = CaptureState.Listening(it, (state as? CaptureState.Listening)?.level ?: 0f) },
+                onLevel = { level -> (state as? CaptureState.Listening)?.let { state = it.copy(level = level) } },
+                onResult = { outcome.complete(Result.success(it)) },
+                onFailure = { outcome.complete(Result.failure(SpeechError(it))) },
+            )
+            val result = try {
+                outcome.await()
+            } finally {
+                recognizer.destroy()
+            }
+            val text = result.getOrElse { error ->
+                val code = (error as SpeechError).code
+                // Offline Hungarian missing but we're online: try again online.
+                if (preferOffline && online && isLanguageError(code)) {
+                    preferOffline = false
+                    continue
+                }
+                state = CaptureState.Failed(speechErrorMessage(code, online))
+                return@LaunchedEffect
+            }
+            save(parse(text, currentCategories, LocalDateTime.now(), currentPlaces).toItem().copy(rawText = text, aiPending = true))
+            return@LaunchedEffect
+        }
     }
 
     val saved = state as? CaptureState.Saved
@@ -112,6 +166,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
         onClose = onClose,
         onRetry = { attempt++ },
         onType = { state = CaptureState.Editing(Item()) },
+        onFinish = { stopRequested = true },
         onEdit = { saved?.let { state = CaptureState.Editing(it.item) } },
         onDiscard = {
             saved?.let { app.scope.launch { app.deleteItem(it.item) } }
