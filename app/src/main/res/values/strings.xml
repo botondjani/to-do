@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Teendők</string>
+    <string name="capture_label">Új teendő</string>
+    <string name="widget_description">Egy koppintás, és mondhatod.</string>
 </resources>

@@ -1,0 +1,227 @@
+package io.github.botondjani.todo.capture
+
+import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.ItemType
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.MonthDay
+
+data class Parsed(
+    val title: String,
+    val type: ItemType = ItemType.TODO,
+    val categoryId: Long? = null,
+    val priority: Int? = null,
+    val date: LocalDate? = null,
+    val time: LocalTime? = null,
+) {
+    fun toItem(): Item {
+        val todo = type == ItemType.TODO
+        return Item(
+            type = type,
+            title = title,
+            categoryId = categoryId,
+            priority = priority ?: 3,
+            deadlineDate = date.takeIf { todo },
+            deadlineTime = time.takeIf { todo && date != null },
+        )
+    }
+}
+
+private val weekdays = listOf(
+    "hétfő" to DayOfWeek.MONDAY, "kedd" to DayOfWeek.TUESDAY, "szerd" to DayOfWeek.WEDNESDAY,
+    "csütörtök" to DayOfWeek.THURSDAY, "péntek" to DayOfWeek.FRIDAY, "szombat" to DayOfWeek.SATURDAY,
+    "vasárnap" to DayOfWeek.SUNDAY,
+)
+private val monthPrefixes = listOf("jan", "feb", "márc", "ápr", "máj", "jún", "júl", "aug", "szept", "okt", "nov", "dec")
+private val numberWords = mapOf(
+    "egy" to 1, "kettő" to 2, "két" to 2, "három" to 3, "négy" to 4, "öt" to 5, "hat" to 6, "hét" to 7,
+    "nyolc" to 8, "kilenc" to 9, "tíz" to 10, "tizenegy" to 11, "tizenkettő" to 12,
+)
+private val dayToken = Regex("""^(\d{1,2})(-\p{L}+)?$""")
+private val timeToken = Regex("""^(\d{1,2})(?::(\d{2}))?(-?(kor|ra|re|órakor|órára))?$""")
+private val categorySuffixes = setOf(
+    "", "i", "ba", "be", "ban", "ben", "ra", "re", "ról", "ről", "hoz", "hez", "höz", "nak", "nek", "nál", "nél",
+    "on", "en", "ön", "n", "ok", "ek", "ök", "k", "os", "es", "ös", "as", "ként", "ig", "val", "vel", "ból", "ből",
+    "tól", "től", "t", "ot", "et", "öt", "at",
+)
+private val categoryBefore = setOf("a", "az", "kategória", "projekt")
+private val categoryAfter = setOf(
+    "alatt", "alá", "kategória", "kategóriába", "kategóriában", "kategóriához", "projekt", "projektbe", "projektben",
+    "projekthez", "lista", "listára", "listába", "listához",
+)
+private val leadingFillers = setOf(
+    "új", "teendő", "feladat", "teendőként", "feladatként", "emlékeztess", "emlékeztető", "hogy", "kell",
+)
+private val pmWords = setOf("délután", "este")
+private val dayPartWords = pmWords + setOf("reggel", "délelőtt", "éjjel")
+
+/**
+ * Rule-based Hungarian parser for offline capture. Unknown parts stay in the title.
+ * Example: "a startupok alatt új teendő, emailek kiküldése péntekig".
+ */
+fun parse(text: String, categories: List<Category>, now: LocalDateTime): Parsed {
+    val raw = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val words = raw.map { it.lowercase().trim(',', '.', '!', '?', ':', ';') }
+    val used = BooleanArray(words.size)
+    val today = now.toLocalDate()
+    fun at(i: Int) = words.getOrNull(i)
+    fun free(i: Int) = i in words.indices && !used[i]
+    fun use(vararg indices: Int) = indices.forEach { if (it in words.indices) used[it] = true }
+
+    // Type
+    var type = ItemType.TODO
+    if (words.firstOrNull()?.startsWith("ötlet") == true) {
+        type = ItemType.IDEA
+        use(0)
+    }
+    for (i in words.indices) if (words[i] == "majd" && at(i + 1) == "egyszer") {
+        type = ItemType.IDEA
+        use(i, i + 1)
+    }
+
+    // Priority
+    var priority: Int? = null
+    for (i in words.indices) {
+        if (!free(i)) continue
+        val pair = "${words[i]} ${at(i + 1)}"
+        when {
+            pair == "nagyon fontos" -> { priority = 5; use(i, i + 1) }
+            pair == "nem sürgős" -> { priority = 2; use(i, i + 1) }
+            words[i] == "sürgős" || words[i] == "sürgősen" -> { priority = 5; use(i) }
+            words[i] == "fontos" -> { priority = priority ?: 4; use(i) }
+            words[i] == "ráér" -> { priority = 2; use(i) }
+        }
+    }
+
+    // Category
+    var categoryId: Long? = null
+    val categoryTokens = mutableListOf<Int>()
+    run {
+        for (category in categories) {
+            val name = category.name.lowercase().split(Regex("\\s+"))
+            val last = name.last()
+            val bases = listOf(last) + if (last.length > 3 && last.last() in "ae") {
+                listOf(last.dropLast(1) + if (last.last() == 'a') "á" else "é")
+            } else {
+                emptyList()
+            }
+            for (i in words.indices) {
+                val end = i + name.size - 1
+                if (end >= words.size || (i..end).any { used[it] }) continue
+                val prefixOk = (0 until name.size - 1).all { words[i + it] == name[it] }
+                val lastOk = bases.any { words[end].startsWith(it) && words[end].removePrefix(it) in categorySuffixes }
+                if (prefixOk && lastOk) {
+                    categoryId = category.id
+                    (i..end).forEach { categoryTokens += it; use(it) }
+                    var b = i - 1
+                    while (free(b) && words[b] in categoryBefore) use(b--)
+                    if (free(end + 1) && words[end + 1] in categoryAfter) use(end + 1)
+                    return@run
+                }
+            }
+        }
+    }
+
+    // Date
+    var date: LocalDate? = null
+    fun setDate(d: LocalDate, vararg indices: Int) {
+        if (date == null) date = d
+        use(*indices)
+    }
+    for (i in words.indices) {
+        if (!free(i)) continue
+        val w = words[i]
+        val next = at(i + 1)
+        val count = w.toIntOrNull() ?: numberWords[w]
+        when {
+            w == "ma" || w == "mára" -> setDate(today, i)
+            w == "estig" -> setDate(today, i)
+            w == "holnapután" || w == "holnaputánra" -> setDate(today.plusDays(2), i)
+            w.startsWith("holnap") -> setDate(today.plusDays(1), i)
+            w.startsWith("hétvég") -> setDate(today.plusDays(daysUntil(today, DayOfWeek.SATURDAY, true)), i)
+            w == "jövő" && next in setOf("hét", "héten", "hétre", "hétig") ->
+                setDate(today.plusDays(daysUntil(today, DayOfWeek.MONDAY, false)), i, i + 1)
+            count != null && next?.startsWith("nap") == true && at(i + 2) == "múlva" ->
+                setDate(today.plusDays(count.toLong()), i, i + 1, i + 2)
+            count != null && next == "hét" && at(i + 2) == "múlva" ->
+                setDate(today.plusWeeks(count.toLong()), i, i + 1, i + 2)
+            else -> {
+                val weekday = weekdays.firstOrNull { (stem, _) -> w.startsWith(stem) && w.length - stem.length <= 4 }
+                val month = monthPrefixes.indexOfFirst { w.startsWith(it) } + 1
+                val day = next?.let { dayToken.matchEntire(it) }?.groupValues?.get(1)?.toInt()
+                if (weekday != null) {
+                    var d = today.plusDays(daysUntil(today, weekday.second, w.endsWith("ig")))
+                    val nextWeek = at(i - 1) == "jövő" && free(i - 1)
+                    if (nextWeek) d = d.plusWeeks(if (d.minusWeeks(1) >= today) 0 else 1)
+                    setDate(d, i)
+                    if (nextWeek) use(i - 1)
+                } else if (month > 0 && day != null && runCatching { MonthDay.of(month, day) }.isSuccess) {
+                    var d = MonthDay.of(month, day).atYear(today.year)
+                    if (d < today) d = d.plusYears(1)
+                    setDate(d, i, i + 1)
+                }
+            }
+        }
+    }
+
+    // Time
+    var time: LocalTime? = null
+    for (i in words.indices) {
+        if (!free(i) || time != null) continue
+        val w = words[i]
+        val next = at(i + 1)
+        var hour: Int? = null
+        var minute = 0
+        val indices = mutableListOf(i)
+        val match = timeToken.matchEntire(w)
+        val unitNext = next in setOf("órakor", "óra", "órára", "kor")
+        if (w == "délben") {
+            hour = 12
+        } else if (match != null && (match.groupValues[2].isNotEmpty() || match.groupValues[3].isNotEmpty() || unitNext)) {
+            hour = match.groupValues[1].toInt()
+            minute = match.groupValues[2].toIntOrNull() ?: 0
+            if (unitNext) indices += i + 1
+        } else if (w.endsWith("kor") && numberWords.containsKey(w.removeSuffix("kor"))) {
+            hour = numberWords.getValue(w.removeSuffix("kor"))
+        } else if (numberWords.containsKey(w) && unitNext) {
+            hour = numberWords.getValue(w)
+            indices += i + 1
+        }
+        if (hour == null || hour > 23 || minute > 59) continue
+        if (at(i - 1) == "fél" && free(i - 1)) {
+            hour = (hour + 23) % 24
+            minute = 30
+            indices += i - 1
+        }
+        val partIndex = listOf(indices.min() - 1, indices.max() + 1).firstOrNull { free(it) && words[it] in dayPartWords }
+        val part = partIndex?.let { words[it] }
+        if (partIndex != null) indices += partIndex
+        if (hour in 1..11 && (part in pmWords || (part == null && hour <= 7 && w != "délben"))) hour += 12
+        time = LocalTime.of(hour, minute)
+        use(*indices.toIntArray())
+    }
+    if (time != null && date == null) date = if (time > now.toLocalTime()) today else today.plusDays(1)
+
+    // Title
+    var rest = words.indices.filter { !used[it] }
+    rest = rest.dropWhile { words[it] in leadingFillers }
+    if (rest.isEmpty()) rest = categoryTokens
+    val title = if (rest.isEmpty()) text.trim() else rest.joinToString(" ") { raw[it] }
+    return Parsed(
+        title = title.trim(' ', ',', '.', ':', ';', '-').replaceFirstChar { it.uppercaseChar() },
+        type = type,
+        categoryId = categoryId,
+        priority = priority,
+        date = date,
+        time = time,
+    )
+}
+
+/** Days until the next [target] weekday; 0 if today and [includeToday]. */
+private fun daysUntil(today: LocalDate, target: DayOfWeek, includeToday: Boolean): Long {
+    val d = ((target.value - today.dayOfWeek.value + 7) % 7).toLong()
+    return if (d == 0L && !includeToday) 7 else d
+}

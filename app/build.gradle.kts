@@ -64,6 +64,7 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.room.runtime)
+    implementation(libs.glance.appwidget)
     ksp(libs.room.compiler)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

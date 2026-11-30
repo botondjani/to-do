@@ -1,0 +1,152 @@
+package io.github.botondjani.todo.capture
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import io.github.botondjani.todo.R
+import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.Item
+import io.github.botondjani.todo.data.ItemType
+import io.github.botondjani.todo.ui.ItemMeta
+import java.time.LocalDateTime
+
+sealed interface CaptureState {
+    data class Listening(val partial: String = "", val level: Float = 0f) : CaptureState
+    data class Failed(val message: String) : CaptureState
+    data class Saved(val item: Item) : CaptureState
+    data class Editing(val item: Item) : CaptureState
+}
+
+/** Bottom card over a dimmed screen. Tapping the dim area closes. */
+@Composable
+fun CaptureCard(
+    state: CaptureState,
+    categories: List<Category>,
+    progress: () -> Float,
+    onClose: () -> Unit,
+    onRetry: () -> Unit,
+    onType: () -> Unit,
+    onEdit: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.32f))
+            .clickable(interactionSource = null, indication = null, onClick = onClose),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(12.dp),
+        ) {
+            when (state) {
+                is CaptureState.Listening -> Panel { Listening(state, onClose) }
+                is CaptureState.Failed -> Panel { Failed(state.message, onRetry, onType) }
+                is CaptureState.Saved -> SavedCard(state.item, categories.firstOrNull { it.id == state.item.categoryId }, progress, onEdit, onDiscard)
+                is CaptureState.Editing -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun Panel(onClick: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+    }
+}
+
+@Composable
+private fun ColumnScope.Listening(state: CaptureState.Listening, onCancel: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(
+            Modifier
+                .size(56.dp)
+                .scale(1f + state.level * 0.25f)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_mic), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(state.partial.ifBlank { "Figyelek…" }, style = MaterialTheme.typography.titleMedium)
+            Text("Mondd, mit kell csinálni.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) { Text("Mégse") }
+}
+
+@Composable
+private fun ColumnScope.Failed(message: String, onRetry: () -> Unit, onType: () -> Unit) {
+    Text(message, style = MaterialTheme.typography.bodyLarge)
+    Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = onType) { Text("Inkább beírom") }
+        Button(onClick = onRetry) { Text("Újra") }
+    }
+}
+
+@Composable
+private fun SavedCard(item: Item, category: Category?, progress: () -> Float, onEdit: () -> Unit, onDiscard: () -> Unit) {
+    val swipe = rememberSwipeToDismissBoxState()
+    LaunchedEffect(swipe.currentValue) {
+        if (swipe.currentValue != SwipeToDismissBoxValue.Settled) onDiscard()
+    }
+    SwipeToDismissBox(state = swipe, backgroundContent = {}) {
+        Panel(onClick = onEdit) {
+            Text(
+                if (item.type == ItemType.IDEA) "Ötlet mentve" else "Mentve",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.title, style = MaterialTheme.typography.titleMedium)
+                ItemMeta(item, category, LocalDateTime.now())
+            }
+            LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
+            Text(
+                "Koppints a szerkesztéshez, húzd el az elvetéshez.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}

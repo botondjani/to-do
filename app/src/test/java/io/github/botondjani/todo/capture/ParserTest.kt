@@ -1,0 +1,94 @@
+package io.github.botondjani.todo.capture
+
+import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.ItemType
+import io.github.botondjani.todo.data.ItemType.IDEA
+import io.github.botondjani.todo.data.ItemType.TODO
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+/** Success criterion of phase 2: ≥ 90% of these sentences parse fully right. */
+class ParserTest {
+    private val now = LocalDateTime.of(2026, 11, 30, 10, 0) // Monday
+    private val categories = listOf(
+        Category(1, "Startupok", 0), Category(2, "Otthon", 0), Category(3, "Munka", 0),
+        Category(4, "Edzés", 0), Category(5, "Balatonman 2027", 0),
+    )
+
+    private fun d(month: Int, day: Int, year: Int = 2026) = LocalDate.of(year, month, day)
+    private fun t(hour: Int, minute: Int = 0) = LocalTime.of(hour, minute)
+
+    private val cases = listOf(
+        Parsed("Emailek kiküldése", TODO, 1, null, d(12, 4)) to "a startupok alatt új teendő, emailek kiküldése péntekig",
+        Parsed("Fogorvos", date = d(12, 1), time = t(17)) to "holnap 5-kor fogorvos",
+        Parsed("Számla befizetése", priority = 4, date = d(12, 1)) to "fontos: számla befizetése holnapig",
+        Parsed("Rendrakás") to "rendrakás",
+        Parsed("NFC-s edzésindító", IDEA) to "ötlet NFC-s edzésindító",
+        Parsed("Megtanulni vitorlázni", IDEA) to "majd egyszer megtanulni vitorlázni",
+        Parsed("Prezentáció", categoryId = 3, date = d(12, 1), time = t(9)) to "munkához: prezentáció kedden 9-kor",
+        Parsed("Futás", categoryId = 4, date = d(12, 5), time = t(7)) to "edzés kategória futás szombaton reggel 7-kor",
+        Parsed("Hívd fel anyát", date = d(11, 30), time = t(20)) to "este 8-kor hívd fel anyát",
+        Parsed("Kávé", date = d(12, 1), time = t(8)) to "reggel 8-kor kávé",
+        Parsed("Tárgyalás", date = d(11, 30), time = t(16, 30)) to "fél 5-kor tárgyalás",
+        Parsed("Ajándékok", date = d(12, 15)) to "december 15-ig ajándékok",
+        Parsed("Adóbevallás", date = d(1, 10, 2027)) to "jan. 10-én adóbevallás",
+        Parsed("Születésnap", date = d(12, 11)) to "jövő pénteken születésnap",
+        Parsed("Szerződés aláírása", priority = 5, date = d(11, 30)) to "nagyon fontos szerződés aláírása ma",
+        Parsed("Autó szerviz", priority = 5) to "sürgős: autó szerviz",
+        Parsed("Garázs kipakolása", priority = 2) to "ráér: garázs kipakolása",
+        Parsed("Mosogatógép javítás", categoryId = 2) to "otthon: mosogatógép javítás",
+        Parsed("Villanykörte", categoryId = 2) to "az otthoni listára villanykörte",
+        Parsed("Úszóedzés", categoryId = 5) to "balatonman 2027 alá úszóedzés",
+        Parsed("Biciklijavítás", date = d(12, 5)) to "hétvégén biciklijavítás",
+        Parsed("Fodrász", date = d(12, 7)) to "jövő héten fodrász",
+        Parsed("Orvos", date = d(12, 2), time = t(10)) to "holnapután 10-kor orvos",
+        Parsed("Ebéd Petivel", date = d(11, 30), time = t(12)) to "délben ebéd Petivel",
+        Parsed("Edzés", categoryId = 4, date = d(11, 30), time = t(17)) to "ötkor edzés",
+        Parsed("Hívjam fel a bankot", date = d(12, 1)) to "emlékeztess hogy hívjam fel a bankot holnap",
+        Parsed("Jelentés megírása", categoryId = 3, date = d(12, 3)) to "új feladat a munka alatt jelentés megírása csütörtökig",
+        Parsed("Kiküldeni az ajánlatot", date = d(12, 4)) to "péntekig kell kiküldeni az ajánlatot",
+        Parsed("Jóga", date = d(11, 30), time = t(17, 30)) to "17:30-kor jóga",
+        Parsed("Megbeszélés", date = d(11, 30), time = t(17)) to "17 órakor megbeszélés",
+        Parsed("Csomag átvétele", date = d(12, 3)) to "3 nap múlva csomag átvétele",
+        Parsed("Fogorvos", date = d(12, 7)) to "egy hét múlva fogorvos",
+        Parsed("Tej, kenyér, tojás") to "tej, kenyér, tojás",
+        Parsed("Családi ebéd", date = d(12, 6)) to "vasárnap családi ebéd",
+        Parsed("Heti tervezés", date = d(12, 7)) to "hétfőn heti tervezés",
+        Parsed("Leadni a pályázatot", date = d(11, 30)) to "ma estig leadni a pályázatot",
+        Parsed("Fogadóóra", date = d(12, 2), time = t(15)) to "szerdán délután 3-kor fogadóóra",
+        Parsed("Befektetői email", categoryId = 1) to "a startupokhoz: befektetői email",
+        Parsed("Pitch deck átnézése", priority = 4) to "Pitch deck átnézése fontos",
+        Parsed("Majális", date = d(5, 1, 2027)) to "május 1-jén majális",
+        Parsed("Interjú", date = d(11, 30), time = t(11)) to "tizenegy órakor interjú",
+        Parsed("Repülőtér", date = d(12, 1), time = t(6)) to "kedden reggel 6-kor repülőtér",
+        Parsed("Felhívni a szerelőt") to "felhívni a szerelőt",
+        Parsed("Podcast a futásról", IDEA) to "ötlet: podcast a futásról",
+        Parsed("Holnap", date = d(12, 1)) to "holnap",
+        Parsed("Landing oldal", categoryId = 1) to "projekt startupok: landing oldal",
+        Parsed("Hívd fel Marcit", date = d(11, 30), time = t(17)) to "hívd fel Marcit 5-kor",
+        Parsed("Útlevél", date = d(2, 3, 2027)) to "február 3-ig útlevél",
+        Parsed("Standup", categoryId = 3, date = d(12, 1), time = t(8, 15)) to "8:15-kor standup a munka alatt",
+        Parsed("Polc felrakása", priority = 2) to "nem sürgős: polc felrakása",
+    )
+
+    @Test
+    fun atLeast90Percent() {
+        val failures = cases.mapNotNull { (expected, text) ->
+            val actual = parse(text, categories, now)
+            if (actual == expected) null else "\"$text\"\n  expected $expected\n  actual   $actual"
+        }
+        failures.forEach(::println)
+        val rate = 1.0 - failures.size.toDouble() / cases.size
+        println("Parser: ${cases.size - failures.size}/${cases.size} (${(rate * 100).toInt()}%)")
+        assertTrue("${cases.size} cases, rate $rate", cases.size >= 50 && rate >= 0.9)
+    }
+
+    @Test
+    fun ideaHasNoDeadline() {
+        val item = parse("ötlet holnap valami", categories, now).toItem()
+        assertTrue(item.type == ItemType.IDEA && item.deadlineDate == null)
+    }
+}

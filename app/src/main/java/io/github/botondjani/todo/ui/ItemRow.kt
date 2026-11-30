@@ -110,7 +110,7 @@ fun ItemRow(
                 overflow = TextOverflow.Ellipsis,
                 textDecoration = if (done) TextDecoration.LineThrough else null,
             )
-            Meta(item, category, now)
+            ItemMeta(item, category, now)
         }
         if (onDone != null) {
             Checkbox(
@@ -129,7 +129,7 @@ fun ItemRow(
 
 /** Priority (todos only) · category · deadline, in one small line. */
 @Composable
-private fun Meta(item: Item, category: Category?, now: LocalDateTime) {
+fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
     if (item.type != ItemType.TODO && category == null) return
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

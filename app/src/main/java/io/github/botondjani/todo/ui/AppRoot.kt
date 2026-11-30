@@ -1,6 +1,13 @@
 package io.github.botondjani.todo.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import io.github.botondjani.todo.R
+import io.github.botondjani.todo.capture.CaptureActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -69,7 +76,8 @@ private val doneMessages = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot() {
-    val app = LocalContext.current.applicationContext as App
+    val context = LocalContext.current
+    val app = context.applicationContext as App
     val dao = app.db.dao()
     val todos by remember { dao.openTodos() }.collectAsStateWithLifecycle(null)
     val ideas by remember { dao.ideas() }.collectAsStateWithLifecycle(null)
@@ -152,14 +160,19 @@ fun AppRoot() {
                 )
             },
             floatingActionButton = {
-                FloatingActionButton(onClick = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (screen == Screen.CATEGORIES) {
-                        editingCategory = Category(name = "", color = categoryColors.first())
+                        FloatingActionButton(onClick = { editingCategory = Category(name = "", color = categoryColors.first()) }) {
+                            Icon(Icons.Default.Add, contentDescription = "Új kategória")
+                        }
                     } else {
-                        editing = newItem()
+                        SmallFloatingActionButton(onClick = { editing = newItem() }) {
+                            Icon(Icons.Default.Add, contentDescription = "Új elem")
+                        }
+                        FloatingActionButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java)) }) {
+                            Icon(painterResource(R.drawable.ic_mic), contentDescription = "Hangrögzítés")
+                        }
                     }
-                }) {
-                    Icon(Icons.Default.Add, contentDescription = if (screen == Screen.CATEGORIES) "Új kategória" else "Új elem")
                 }
             },
             snackbarHost = { SnackbarHost(snackbar) },

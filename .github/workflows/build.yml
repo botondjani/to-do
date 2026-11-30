@@ -27,7 +27,10 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            printf %s "$KEYSTORE_BASE64" | tr -d "[:space:]" | base64 -d > "$RUNNER_TEMP/release.jks"
+            if ! printf %s "$KEYSTORE_BASE64" | tr -d "[:space:]" | base64 -d > "$RUNNER_TEMP/release.jks" 2>/dev/null; then
+              echo "::error::KEYSTORE_BASE64 is not valid base64. Paste the whole content of todo-release.jks.base64.txt (it starts with MII), without the name or quotes."
+              exit 1
+            fi
             echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           else
             echo "::warning::KEYSTORE_BASE64 secret missing, APK is signed with a throwaway debug key"
