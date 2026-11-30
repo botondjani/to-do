@@ -65,6 +65,20 @@ class GeminiTest {
         assertEquals(403, (error as AiRejected).code)
     }
 
+    @Test fun modelSettingIsForgiving() {
+        assertEquals("gemini-3.5-flash-lite", normalizeModel(" Gemini 3.5 Flash-Lite "))
+        assertEquals("gemini-2.5-flash-lite", normalizeModel("models/gemini-2.5-flash-lite"))
+        assertNull(normalizeModel(""))
+        assertNull(normalizeModel("AIzaSy…kulcs/valami"))
+    }
+
+    @Test fun badModelNameMovesOnToTheNext() {
+        val (model, _) = firstAvailable(listOf("rossz nev", "gemini-3.5-flash-lite")) { m ->
+            if (m == "rossz nev") throw AiRejected(400, "GenerateContentRequest.model: unexpected model name format") else "ok"
+        }
+        assertEquals("gemini-3.5-flash-lite", model)
+    }
+
     @Test fun errorsAreReadable() {
         assertEquals("Gemini-hiba (404): models/x is not found", geminiErrorText(AiRejected(404, "models/x is not found")))
         assertTrue(geminiErrorText(java.io.IOException("timeout")).startsWith("Nem értem el a Geminit: timeout"))

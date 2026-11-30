@@ -158,7 +158,7 @@ fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String):
 /** "Kulcs kipróbálása": Result with the model name on success, or a readable reason. Tests structured output too. */
 fun testKey(key: String, model: String): Result<String> = runCatching {
     parseResponse(post(key, model, requestBody("Teszt: \"holnap rendrakás\"")))
-    model.ifBlank { resolvedModel.orEmpty() }
+    resolvedModel.orEmpty()
 }.recoverCatching { throw Exception(geminiErrorText(it)) }
 
 // Steps for a big goal (only on the user's request)
@@ -209,22 +209,32 @@ fun pickModel(listModelsBody: String): String? {
 
 private var resolvedModel: String? = null
 
-/** Models to try: the configured one, else the one that worked last, else the newest from the list (if the key may list), then known ids. */
+private val modelId = Regex("""^[a-z0-9][a-z0-9.\-]*$""")
+
+/** "Gemini 3.5 Flash-Lite" or "models/gemini-3.5-flash-lite" → "gemini-3.5-flash-lite"; null if it can't be a model id. */
+fun normalizeModel(raw: String): String? =
+    raw.trim().lowercase().removePrefix("models/").replace(Regex("\\s+"), "-").takeIf { it.matches(modelId) }
+
+/**
+ * Models to try, in order: the configured one (if it looks like a model id), the one that worked last,
+ * the newest from the list (if the key may list), then known ids. A wrong setting never blocks Gemini.
+ */
 private fun modelsToTry(key: String, configured: String): List<String> {
-    if (configured.isNotBlank()) return listOf(configured)
-    resolvedModel?.let { return listOf(it) }
-    val listed = runCatching { pickModel(request(key, URL("$API/models?pageSize=1000"), null)) }.getOrNull()
-    return (listOfNotNull(listed) + CANDIDATE_MODELS).distinct()
+    val chosen = normalizeModel(configured)
+    val auto = resolvedModel?.let { listOf(it) }
+        ?: (listOfNotNull(runCatching { pickModel(request(key, URL("$API/models?pageSize=1000"), null)) }.getOrNull()) + CANDIDATE_MODELS)
+    return (listOfNotNull(chosen) + auto).distinct()
 }
 
-/** First model that exists for this key; a 404 just means "try the next one". */
+/** First model this key can use; "no such model" (404, or 400 about the model name) means "try the next one". */
 fun <T> firstAvailable(models: List<String>, call: (String) -> T): Pair<String, T> {
     var notFound: AiRejected? = null
     for (model in models) {
         try {
             return model to call(model)
         } catch (e: AiRejected) {
-            if (e.code != 404) throw e
+            val wrongModel = e.code == 404 || (e.code == 400 && e.message.orEmpty().contains("model", ignoreCase = true))
+            if (!wrongModel) throw e
             notFound = e
         }
     }
@@ -236,13 +246,18 @@ private fun post(key: String, configured: String, body: String): String {
     val (model, answer) = firstAvailable(modelsToTry(key, configured)) { model ->
         val url = URL("$API/models/$model:generateContent")
         try {
-            request(key, url, body)
+            try {
+                request(key, url, body)
+            } catch (e: AiRejected) {
+                val schemaRefused = e.code == 400 && body.contains("responseJsonSchema") && !e.message.orEmpty().contains("model", ignoreCase = true)
+                if (!schemaRefused) throw e
+                request(key, url, JSONObject(body).apply { optJSONObject("generationConfig")?.remove("responseJsonSchema") }.toString())
+            }
         } catch (e: AiRejected) {
-            if (e.code != 400 || !body.contains("responseJsonSchema")) throw e
-            request(key, url, JSONObject(body).apply { optJSONObject("generationConfig")?.remove("responseJsonSchema") }.toString())
+            throw AiRejected(e.code, "${e.message} (modell: $model)") // say which model failed
         }
     }
-    if (configured.isBlank()) resolvedModel = model
+    resolvedModel = model
     return answer
 }
 
