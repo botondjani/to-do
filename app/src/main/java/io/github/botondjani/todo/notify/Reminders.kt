@@ -49,7 +49,7 @@ object Reminders {
         // The checklist ignores quiet hours, so it isn't shifted by them.
         val checklistAt = if (app.db.dao().checklistItems().first().isNotEmpty()) nextChecklistAt(now, settings.checklistTime) else null
         // The evening check is asked for at a set time (22:00 by default), so quiet hours don't move it either.
-        val next = listOfNotNull(nextAlarm(app.db.dao().openTodosNow(), settings, now, zone), checklistAt, nextEveningAt(now, settings)).minOrNull()
+        val next = listOfNotNull(nextAlarm(app.db.dao().openTodosNow(), settings, now, zone), checklistAt, nextEveningAt(now, settings).takeIf { settings.eveningOn }).minOrNull()
         val alarms = context.getSystemService(AlarmManager::class.java)
         val pending = PendingIntent.getBroadcast(
             context, 0, Intent(context, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -89,7 +89,7 @@ object Reminders {
                 app.settings.update { it.copy(lastMorning = today) }
             }
             val review = nextReviewAt(now, settings.reviewDay, settings.reviewTime, settings.lastReview)
-            if (review <= now) {
+            if (settings.reviewOn && review <= now) {
                 postReview(context)
                 app.settings.update { it.copy(lastReview = review.toLocalDate()) }
             }
@@ -98,7 +98,7 @@ object Reminders {
         if (now.toLocalTime() >= settings.eveningTime && (settings.lastEvening == null || settings.lastEvening < today)) {
             val muted = settings.muteUntil?.let { now < it } == true
             val due = eveningItems(dao.openTodosNow(), today)
-            if (!muted && due.isNotEmpty()) postEvening(context, due)
+            if (settings.eveningOn && !muted && due.isNotEmpty()) postEvening(context, due)
             app.settings.update { it.copy(lastEvening = today) }
         }
         ChecklistNotifier.refresh(context)

@@ -6,6 +6,9 @@ import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
+import io.github.botondjani.todo.data.Passage
+import io.github.botondjani.todo.notify.NotifySettings
+import io.github.botondjani.todo.notify.QuietHours
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -149,8 +152,21 @@ fun callGemini(key: String, model: String, prompt: String): AiResult = parseResp
  */
 data class AiItem(val kind: String, val result: AiResult, val remindAt: LocalDateTime?, val targetId: Long? = null)
 
+/**
+ * A spoken settings change ("kapcsold ki az esti értesítést"). [name]: mute, night, work, evening, review, checklist.
+ * Only what was said is set; [until] is for mute, [day] (1 = Monday) for review.
+ */
+data class SettingChange(
+    val name: String,
+    val on: Boolean? = null,
+    val time: LocalTime? = null,
+    val end: LocalTime? = null,
+    val until: LocalDateTime? = null,
+    val day: Int? = null,
+)
+
 /** What a recording asked for; [reply] answers a question ("mi van holnap?"). */
-data class VoiceAnswer(val transcript: String, val items: List<AiItem>, val reply: String?)
+data class VoiceAnswer(val transcript: String, val items: List<AiItem>, val reply: String?, val settings: List<SettingChange> = emptyList())
 
 /** An "edit" overrides only what was said; a new time replaces the old one (deadline and appointment exclude each other). */
 fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
@@ -166,7 +182,22 @@ fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     return out
 }
 
-val VOICE_KINDS = listOf("todo", "idea", "checklist", "edit", "done", "delete", "habit_done", "checklist_delete")
+val VOICE_KINDS = listOf("todo", "idea", "checklist", "edit", "done", "delete", "habit_done", "checklist_delete", "knowledge")
+val SETTING_NAMES = listOf("mute", "night", "work", "evening", "review", "checklist")
+
+private val settingSchema: JSONObject = JSONObject()
+    .put("type", "object")
+    .put(
+        "properties",
+        JSONObject()
+            .put("name", JSONObject().put("type", "string").put("enum", JSONArray(SETTING_NAMES)))
+            .put("on", nullable("boolean"))
+            .put("time", nullable("string").put("description", "HH:MM"))
+            .put("end", nullable("string").put("description", "HH:MM"))
+            .put("until", nullable("string").put("description", "YYYY-MM-DDTHH:MM"))
+            .put("day", nullable("integer").put("description", "1 = hétfő … 7 = vasárnap")),
+    )
+    .put("required", JSONArray().put("name"))
 
 private val audioSchema: JSONObject = run {
     val item = JSONObject(schema.toString())
@@ -183,17 +214,23 @@ private val audioSchema: JSONObject = run {
             JSONObject()
                 .put("transcript", JSONObject().put("type", "string"))
                 .put("items", JSONObject().put("type", "array").put("items", item))
-                .put("reply", nullable("string")),
+                .put("reply", nullable("string"))
+                .put("settings", JSONObject().put("type", "array").put("items", settingSchema)),
         )
         .put("required", JSONArray().put("transcript").put("items"))
 }
 
-/** What the assistant can see and refer to by id. */
+/** What the assistant can see and refer to by id; [passages]: only the document parts that match what was said. */
 class VoiceData(
     val items: List<Item> = emptyList(),
     val habits: List<Habit> = emptyList(),
     val checklist: List<ChecklistItem> = emptyList(),
-)
+    val settings: NotifySettings? = null,
+    val docTitles: List<String> = emptyList(),
+    val passages: List<Passage> = emptyList(),
+) {
+    fun withPassages(found: List<Passage>) = VoiceData(items, habits, checklist, settings, docTitles, found)
+}
 
 /**
  * [heard]: the transcription model's text; null: the recording itself is attached.
@@ -224,7 +261,13 @@ private fun voiceRules(source: String) = """
     - "delete": teendő vagy ötlet törlése („töröld a…”, „mégse kell a…”).
     - "habit_done": szokás ma megvolt („ma edzettem”) – target_id a szokás id-ja.
     - "checklist_delete": elem törlése a reggeli listáról – target_id a lista-elem id-ja.
+    - "knowledge": ha azt kérem, hogy jegyezz meg / ments a tudásba valamit („jegyezd meg, hogy Bence a kollégám”): title a
+      megjegyzendő tény egy rövid mondatban.
     - Csak akkor, ha egyértelmű, melyikről van szó; az „előző”/„az utóbbi” a legutóbb felírt. Ne találj ki id-t.
+    settings: ha beállítást kérek („kapcsold ki az esti értesítést”, „némíts 2 órára”, „a heti összegzés legyen pénteken”).
+    Csak a változó mezőket add meg: mute (on, until; on=false: némítás ki; until nélkül: amíg vissza nem kapcsolom),
+    night / work (csendes órák: on, time = kezdet, end = vége), evening (esti emlékeztető: on, time), review (heti összegzés:
+    on, day, time), checklist (reggeli lista kezdete: time). Különben üres lista.
     reply: ha kérdezek („mi van holnap?”, „mennyi teendőm van ma?”), rövid, tegező magyar válasz a listák alapján; ha nem
     találod, mire gondolok, azt írd ide. Ha csak rögzítek vagy módosítok, null.
     """.trimIndent().let { "\n" + it + "\n" } + fieldRules
@@ -241,7 +284,19 @@ private fun dataLists(data: VoiceData, categories: List<Category>): String {
         )
         "${item.id} | ${item.title}" + details.joinToString("") { " | $it" }
     }
+    val settings = data.settings?.let { s ->
+        fun quiet(q: QuietHours) = if (q.on) "${q.start}–${q.end}" else "ki"
+        val mute = s.muteUntil?.let { if (it == LocalDateTime.MAX) "bekapcsolásig" else "$it-ig" } ?: "ki"
+        "Beállítások: némítás $mute; éjszakai csend ${quiet(s.night)}; munkaidő csend ${quiet(s.work)}; " +
+            "esti emlékeztető ${if (s.eveningOn) s.eveningTime else "ki"}; " +
+            "heti összegzés ${if (s.reviewOn) "${s.reviewDay.value}. nap ${s.reviewTime}" else "ki"}; reggeli lista ${s.checklistTime}-tól."
+    }
     return listOfNotNull(
+        settings,
+        data.docTitles.takeIf { it.isNotEmpty() }?.let { "Dokumentumaim a tudásban: ${it.joinToString(", ")}" },
+        data.passages.takeIf { it.isNotEmpty() }
+            ?.joinToString("\n---\n") { "[${it.title}]\n${it.text}" }
+            ?.let { "Részletek a dokumentumaimból (ami a felvételhez illik; csak ha kell):\n$it" },
         items.takeIf { it.isNotEmpty() }?.let { "Nyitott teendők és ötletek (id | cím | …), a legutóbb felírt elöl:\n$it" },
         data.habits.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.id} | ${it.title}" }?.let { "Szokások (id | név):\n$it" },
         data.checklist.takeIf { it.isNotEmpty() }
@@ -258,6 +313,16 @@ fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String):
         .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", audioSchema))
         .toString()
     return parseAudioAnswer(answerText(post(key, model, body)))
+}
+
+/** One-time, at import: the text of a PDF for "Tudás" (later only matching passages are sent). */
+fun pdfText(key: String, model: String, pdf: ByteArray): String {
+    val file = JSONObject().put("inline_data", JSONObject().put("mime_type", "application/pdf").put("data", Base64.getEncoder().encodeToString(pdf)))
+    val ask = "Írd ki ennek a dokumentumnak a teljes szövegét sima szövegként, a bekezdéseket üres sorral elválasztva. Semmi mást ne írj."
+    val body = JSONObject()
+        .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(file).put(JSONObject().put("text", ask)))))
+        .toString()
+    return answerText(post(key, model, body)).trim()
 }
 
 /** The structuring step after [transcribe]: same answer as [callGeminiAudio], from text. */
@@ -310,6 +375,19 @@ fun parseAudioAnswer(text: String): VoiceAnswer {
             )
         },
         reply = json.optString("reply").takeIf { json.has("reply") && !json.isNull("reply") && it.isNotBlank() }?.trim(),
+        settings = json.optJSONArray("settings")?.let { array -> (0 until array.length()).mapNotNull { parseSetting(array.getJSONObject(it)) } }.orEmpty(),
+    )
+}
+
+private fun parseSetting(obj: JSONObject): SettingChange? {
+    fun str(name: String) = obj.optString(name).takeIf { obj.has(name) && !obj.isNull(name) && it.isNotBlank() }
+    return SettingChange(
+        name = str("name")?.takeIf { it in SETTING_NAMES } ?: return null,
+        on = if (obj.has("on") && !obj.isNull("on")) obj.optBoolean("on") else null,
+        time = str("time")?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
+        end = str("end")?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
+        until = str("until")?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
+        day = if (obj.has("day") && !obj.isNull("day")) obj.optInt("day").takeIf { it in 1..7 } else null,
     )
 }
 

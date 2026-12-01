@@ -33,6 +33,8 @@ private object Keys {
     val lastReview = longPreferencesKey("last_review")
     val checklistTime = intPreferencesKey("checklist_time")
     val eveningTime = intPreferencesKey("evening_time")
+    val eveningOn = booleanPreferencesKey("evening_on")
+    val reviewOn = booleanPreferencesKey("review_on")
     val lastEvening = longPreferencesKey("last_evening")
     val knowledge = stringPreferencesKey("knowledge")
     val geminiKey = stringPreferencesKey("gemini_key") // encrypted, see Secret
@@ -99,10 +101,12 @@ private fun Preferences.read(): NotifySettings {
         night = quiet("night", d.night),
         work = quiet("work", d.work),
         lastMorning = this[Keys.lastMorning]?.let(LocalDate::ofEpochDay),
+        reviewOn = this[Keys.reviewOn] ?: d.reviewOn,
         reviewDay = this[Keys.reviewDay]?.let(DayOfWeek::of) ?: d.reviewDay,
         reviewTime = this[Keys.reviewTime]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: d.reviewTime,
         lastReview = this[Keys.lastReview]?.let(LocalDate::ofEpochDay),
         checklistTime = this[Keys.checklistTime]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: d.checklistTime,
+        eveningOn = this[Keys.eveningOn] ?: d.eveningOn,
         eveningTime = this[Keys.eveningTime]?.let { LocalTime.ofSecondOfDay(it * 60L) } ?: d.eveningTime,
         lastEvening = this[Keys.lastEvening]?.let(LocalDate::ofEpochDay),
     )
@@ -120,10 +124,12 @@ private fun MutablePreferences.write(s: NotifySettings) {
         this[Keys.end(name)] = q.end.toSecondOfDay() / 60
     }
     s.lastMorning?.let { this[Keys.lastMorning] = it.toEpochDay() } ?: remove(Keys.lastMorning)
+    this[Keys.reviewOn] = s.reviewOn
     this[Keys.reviewDay] = s.reviewDay.value
     this[Keys.reviewTime] = s.reviewTime.toSecondOfDay() / 60
     s.lastReview?.let { this[Keys.lastReview] = it.toEpochDay() } ?: remove(Keys.lastReview)
     this[Keys.checklistTime] = s.checklistTime.toSecondOfDay() / 60
+    this[Keys.eveningOn] = s.eveningOn
     this[Keys.eveningTime] = s.eveningTime.toSecondOfDay() / 60
     s.lastEvening?.let { this[Keys.lastEvening] = it.toEpochDay() } ?: remove(Keys.lastEvening)
 }

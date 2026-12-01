@@ -201,6 +201,17 @@ interface AppDao {
     @Query("SELECT * FROM items WHERE placeId = :placeId AND status = 'OPEN' AND type = 'TODO'")
     suspend fun openTodosAt(placeId: Long): List<Item>
 
+    // Documents in "Tudás"
+
+    @Query("SELECT * FROM knowledge_docs ORDER BY id")
+    fun docs(): Flow<List<KnowledgeDoc>>
+
+    @Insert
+    suspend fun insert(doc: KnowledgeDoc): Long
+
+    @Delete
+    suspend fun delete(doc: KnowledgeDoc)
+
     // Morning checklist
 
     @Query("SELECT * FROM checklist_items ORDER BY daily DESC, id")
@@ -313,15 +324,16 @@ class Converters {
     @TypeConverter fun toInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
 }
 
-const val DB_VERSION = 9
+const val DB_VERSION = 10
 
 @Database(
     entities = [
         Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class,
         Goal::class, Milestone::class, Achievement::class, WeeklyReview::class, Place::class, ChecklistItem::class, ChecklistTick::class,
+        KnowledgeDoc::class,
     ],
     version = DB_VERSION,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

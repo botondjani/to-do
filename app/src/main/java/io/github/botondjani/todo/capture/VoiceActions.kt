@@ -2,12 +2,19 @@ package io.github.botondjani.todo.capture
 
 import io.github.botondjani.todo.App
 import io.github.botondjani.todo.ai.AiItem
+import io.github.botondjani.todo.ai.SettingChange
+import io.github.botondjani.todo.ai.VoiceAnswer
 import io.github.botondjani.todo.ai.VoiceData
 import io.github.botondjani.todo.ai.applyEdit
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemStatus
+import io.github.botondjani.todo.notify.NotifySettings
+import io.github.botondjani.todo.notify.QuietHours
 import io.github.botondjani.todo.notify.withReminder
+import io.github.botondjani.todo.ui.timeLabel
+import java.time.DayOfWeek
+import java.time.LocalDateTime
 import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
@@ -18,8 +25,73 @@ class Change(val title: String, val label: String, val edited: Item? = null, val
 
 val CHANGE_KINDS = setOf("edit", "done", "delete", "habit_done", "checklist_delete")
 
-/** Applies what was said about existing data, at once. Ids Gemini made up are skipped. */
-suspend fun applyChanges(app: App, said: List<AiItem>, data: VoiceData, categories: List<Category>, names: List<String>): List<Change> {
+/** Applies what was said about existing data, settings and "Tudás", at once. Ids Gemini made up are skipped. */
+suspend fun applyChanges(app: App, answer: VoiceAnswer, data: VoiceData, categories: List<Category>, names: List<String>): List<Change> =
+    itemChanges(app, answer.items, data, categories, names) + settingChanges(app, answer.settings) + knowledgeChanges(app, answer.items)
+
+private suspend fun knowledgeChanges(app: App, said: List<AiItem>): List<Change> {
+    val facts = said.filter { it.kind == "knowledge" }.mapNotNull { it.result.title?.trim()?.takeIf(String::isNotEmpty) }
+    if (facts.isEmpty()) return emptyList()
+    val before = app.settings.knowledge.first()
+    app.settings.setKnowledge((listOf(before.trimEnd()) + facts).joinToString("\n").trim())
+    return facts.map { Change(it, "Tudásba mentve") { app.settings.setKnowledge(before) } }
+}
+
+private suspend fun settingChanges(app: App, said: List<SettingChange>): List<Change> {
+    if (said.isEmpty()) return emptyList()
+    val before = app.settings.current()
+    val after = said.fold(before, ::applySetting)
+    // Keep the bookkeeping dates as they are now, in both directions.
+    app.settings.update { after.copy(lastMorning = it.lastMorning, lastReview = it.lastReview, lastEvening = it.lastEvening) }
+    return said.map { it.name }.distinct().map { name ->
+        Change("${SETTING_TITLES.getValue(name)}: ${settingSummary(after, name)}", "Beállítás módosítva") {
+            app.settings.update { before.copy(lastMorning = it.lastMorning, lastReview = it.lastReview, lastEvening = it.lastEvening) }
+        }
+    }
+}
+
+private val SETTING_TITLES = mapOf(
+    "mute" to "Némítás", "night" to "Éjszakai csend", "work" to "Munkaidő csend",
+    "evening" to "Esti emlékeztető", "review" to "Heti összegzés", "checklist" to "Reggeli lista",
+)
+
+/** Only what was said changes; a new time turns the thing on unless "on" says otherwise. */
+fun applySetting(s: NotifySettings, c: SettingChange): NotifySettings {
+    fun QuietHours.changed() = copy(on = c.on ?: (c.time != null || c.end != null || on), start = c.time ?: start, end = c.end ?: end)
+    return when (c.name) {
+        "mute" -> s.copy(muteUntil = if (c.on == false) null else c.until ?: LocalDateTime.MAX)
+        "night" -> s.copy(night = s.night.changed())
+        "work" -> s.copy(work = s.work.changed())
+        "evening" -> s.copy(eveningOn = c.on ?: (c.time != null || s.eveningOn), eveningTime = c.time ?: s.eveningTime)
+        "review" -> s.copy(
+            reviewOn = c.on ?: (c.time != null || c.day != null || s.reviewOn),
+            reviewDay = c.day?.let(DayOfWeek::of) ?: s.reviewDay,
+            reviewTime = c.time ?: s.reviewTime,
+        )
+        "checklist" -> s.copy(checklistTime = c.time ?: s.checklistTime)
+        else -> s
+    }
+}
+
+fun settingSummary(s: NotifySettings, name: String): String {
+    fun quiet(q: QuietHours) = if (q.on) "${timeLabel(q.start)}–${timeLabel(q.end)}" else "ki"
+    return when (name) {
+        "mute" -> when (val until = s.muteUntil) {
+            null -> "ki"
+            LocalDateTime.MAX -> "bekapcsolásig"
+            else -> "${timeLabel(until.toLocalTime())}-ig"
+        }
+        "night" -> quiet(s.night)
+        "work" -> quiet(s.work)
+        "evening" -> if (s.eveningOn) timeLabel(s.eveningTime) else "ki"
+        "review" -> if (s.reviewOn) "${DAY_NAMES[s.reviewDay.value - 1]} ${timeLabel(s.reviewTime)}" else "ki"
+        else -> "${timeLabel(s.checklistTime)}-tól"
+    }
+}
+
+private val DAY_NAMES = listOf("hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat", "vasárnap")
+
+private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, categories: List<Category>, names: List<String>): List<Change> {
     val dao = app.db.dao()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()

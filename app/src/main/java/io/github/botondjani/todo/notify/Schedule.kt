@@ -39,12 +39,14 @@ data class NotifySettings(
     val work: QuietHours = QuietHours(false, LocalTime.of(9, 0), LocalTime.of(17, 0), weekdaysOnly = true),
     val lastMorning: LocalDate? = null,
     /** Weekly review reminder (default Sunday 18:00). */
+    val reviewOn: Boolean = true,
     val reviewDay: DayOfWeek = DayOfWeek.SUNDAY,
     val reviewTime: LocalTime = LocalTime.of(18, 0),
     val lastReview: LocalDate? = null,
     /** Morning checklist shows from this time until ticked. */
     val checklistTime: LocalTime = LocalTime.of(6, 0),
     /** "Még ma": what's due today and still open, once in the evening. */
+    val eveningOn: Boolean = true,
     val eveningTime: LocalTime = LocalTime.of(22, 0),
     val lastEvening: LocalDate? = null,
 )
@@ -72,7 +74,7 @@ fun nextAlarm(items: List<Item>, s: NotifySettings, now: LocalDateTime, zone: Zo
     // Every day at 8:00, even with nothing due: marks the day so items added later don't ping at once.
     val morning = if (!todayDone && now.toLocalTime() < MORNING_END) today.atTime(MORNING) else today.plusDays(1).atTime(MORNING)
     val candidates = items.mapNotNull { it.remindAt?.atZone(zone)?.toLocalDateTime() } +
-        listOf(morning, nextReviewAt(now, s.reviewDay, s.reviewTime, s.lastReview))
+        listOfNotNull(morning, nextReviewAt(now, s.reviewDay, s.reviewTime, s.lastReview).takeIf { s.reviewOn })
     val first = candidates.minOrNull() ?: return null
     return nextAllowed(maxOf(first, now), s).takeIf { it != LocalDateTime.MAX }
 }

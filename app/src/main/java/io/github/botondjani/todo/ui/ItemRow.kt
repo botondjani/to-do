@@ -11,6 +11,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.botondjani.todo.data.Place
@@ -72,6 +79,7 @@ fun ItemList(
     empty: String,
     onClick: (Item) -> Unit,
     onDone: ((Item) -> Unit)?,
+    onDelete: ((Item) -> Unit)? = null,
 ) {
     if (items == null) return
     if (items.isEmpty()) {
@@ -88,6 +96,7 @@ fun ItemList(
                 onClick = { onClick(item) },
                 onDone = onDone?.let { done -> { done(item) } },
                 modifier = Modifier.animateItem(),
+                onDelete = onDelete?.let { delete -> { delete(item) } },
             )
         }
     }
@@ -104,7 +113,13 @@ fun ItemRow(
     hint: String? = null,
     /** Untick a finished item. */
     onReopen: (() -> Unit)? = null,
+    /** Swipe left to delete. */
+    onDelete: (() -> Unit)? = null,
 ) {
+    if (onDelete != null) {
+        SwipeToDelete(onDelete, modifier) { ItemRow(item, category, now, onClick, onDone, Modifier, hint, onReopen) }
+        return
+    }
     var done by remember(item.id, item.status) { mutableStateOf(item.status == ItemStatus.DONE) }
     val alpha by animateFloatAsState(if (done) 0.65f else 1f, tween(200), label = "done")
     val haptic = LocalHapticFeedback.current
@@ -169,6 +184,52 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
                     color = if (isOverdue(item, now)) MaterialTheme.colorScheme.error else muted,
                 )
             }
+        }
+    }
+}
+
+/** Swiping a row to the left deletes it (the caller offers undo). */
+@Composable
+private fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    val state = rememberSwipeToDismissBoxState()
+    LaunchedEffect(state.currentValue) {
+        if (state.currentValue == SwipeToDismissBoxValue.EndToStart) onDelete()
+    }
+    SwipeToDismissBox(
+        state = state,
+        modifier = modifier,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Törlés", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
+                Icon(Icons.Default.Delete, contentDescription = null, Modifier.padding(start = 8.dp), tint = MaterialTheme.colorScheme.error)
+            }
+        },
+    ) { content() }
+}
+
+/** A finished item in one short line: tap to open, tap the tick to reopen. */
+@Composable
+fun DoneRow(item: Item, onClick: () -> Unit, onReopen: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            item.title,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textDecoration = TextDecoration.LineThrough,
+        )
+        IconButton(onClick = onReopen) {
+            Icon(Icons.Default.CheckCircle, contentDescription = "Visszanyitás", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

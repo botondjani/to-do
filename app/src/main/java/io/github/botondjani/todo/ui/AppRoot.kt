@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
+import io.github.botondjani.todo.notify.MORNING
 import io.github.botondjani.todo.data.AppDao
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.ai.stepsPrompt
@@ -203,6 +204,11 @@ fun AppRoot(
             upsert(item.copy(status = ItemStatus.DONE, completedAt = Instant.now()))
         }
         undoable(doneMessages.random()) { upsert(item) }
+    }
+
+    fun delete(item: Item) {
+        app.scope.launch { app.deleteItem(item) }
+        undoable("Törölve.") { upsert(item.copy(calendarEventId = null)) }
     }
 
     fun toggleHabit(habit: Habit) {
@@ -427,6 +433,7 @@ fun AppRoot(
                         empty = empty,
                         onClick = { editing = it },
                         onDone = if (done) ::complete else null,
+                        onDelete = ::delete,
                     )
                 }
                 when (screen) {
@@ -439,6 +446,12 @@ fun AppRoot(
                         onDone = ::complete,
                         doneToday = doneToday,
                         onReopen = { item -> write { upsert(item.copy(status = ItemStatus.OPEN, completedAt = null)) } },
+                        onDelete = ::delete,
+                        tomorrow = now.toLocalDate().plusDays(1).let { day ->
+                            // Ordered as it will stand tomorrow morning: what's urgent then comes first.
+                            todos.orEmpty().filter { it.deadlineDate == day || it.scheduledAt?.toLocalDate() == day }
+                                .sortedForDisplay(day.atTime(MORNING))
+                        },
                         checklist = notifySettings?.let { checklistOpen(now, it.checklistTime, checklist, checklistTicks) }.orEmpty(),
                         onChecklistTick = { item -> write { tick(ChecklistTick(item.id, now.toLocalDate())) } },
                         tomorrowChecklist = notifySettings?.takeIf { now.toLocalTime() >= it.eveningTime }
@@ -525,9 +538,8 @@ fun AppRoot(
             },
             onDelete = if (item.id != 0L) {
                 {
-                    app.scope.launch { app.deleteItem(item) }
+                    delete(item)
                     editing = null
-                    undoable("Törölve.") { upsert(item.copy(calendarEventId = null)) }
                 }
             } else {
                 null

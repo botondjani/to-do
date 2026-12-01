@@ -44,6 +44,10 @@ fun TodayScreen(
     /** Finished today, shown at the bottom so the day's work stays visible. */
     doneToday: List<Item>,
     onReopen: (Item) -> Unit,
+    /** Swipe to delete (with undo). */
+    onDelete: (Item) -> Unit,
+    /** Shown when nothing is left for today: what tomorrow holds, most urgent first. */
+    tomorrow: List<Item>,
     /** Morning "ne hagyd otthon" items still to tick. */
     checklist: List<ChecklistItem>,
     onChecklistTick: (ChecklistItem) -> Unit,
@@ -73,9 +77,11 @@ fun TodayScreen(
         }
     }
     if (today == null) return
+    // When tomorrow's list is shown, its items aren't suggested again.
+    val suggested = if (today.isEmpty()) suggestions.filter { s -> tomorrow.none { it.id == s.item.id } } else suggestions
     val date = now.toLocalDate()
     val todayHabits = habits.filter { val done = habitDone[it.id].orEmpty(); it.dueToday(done, date) || date in done }
-    if (today.isEmpty() && suggestions.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty() && tomorrowChecklist.isEmpty() && unsorted.isEmpty()) {
+    if (today.isEmpty() && suggested.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty() && tomorrowChecklist.isEmpty() && unsorted.isEmpty() && tomorrow.isEmpty()) {
         EmptyState(EMPTY)
         return
     }
@@ -99,14 +105,20 @@ fun TodayScreen(
         }
         if (today.isEmpty()) {
             item { Text(EMPTY, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (tomorrow.isNotEmpty()) {
+                item(key = "tomorrowTodos") { SectionTitle("Holnap") }
+                items(tomorrow, key = { "t${it.id}" }) { item ->
+                    ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), onDelete = { onDelete(item) })
+                }
+            }
         }
         items(today, key = { it.id }) { item ->
-            ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem())
+            ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), onDelete = { onDelete(item) })
         }
         if (unsorted.isNotEmpty()) {
             item(key = "unsorted") { SectionTitle("Ma felírt, még besorolatlan") }
             items(unsorted, key = { "n${it.id}" }) { item ->
-                ItemRow(item, null, now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), hint = "Koppints a besoroláshoz")
+                ItemRow(item, null, now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), hint = "Koppints a besoroláshoz", onDelete = { onDelete(item) })
             }
         }
         if (todayHabits.isNotEmpty()) {
@@ -118,9 +130,9 @@ fun TodayScreen(
                 )
             }
         }
-        if (suggestions.isNotEmpty()) {
+        if (suggested.isNotEmpty()) {
             item(key = "suggestions") { SectionTitle("Ma jól megcsinálható") }
-            items(suggestions, key = { "s${it.item.id}" }) { s ->
+            items(suggested, key = { "s${it.item.id}" }) { s ->
                 ItemRow(
                     s.item, byId[s.item.categoryId], now, { onClick(s.item) }, { onDone(s.item) }, Modifier.animateItem(),
                     hint = "${timeLabel(s.from.toLocalTime())}–${timeLabel(s.to.toLocalTime())} szabad · ≈${s.item.durationMinutes ?: DEFAULT_MINUTES} p",
@@ -130,7 +142,7 @@ fun TodayScreen(
         if (doneToday.isNotEmpty()) {
             item(key = "done") { SectionTitle("Ma kész (${doneToday.size})") }
             items(doneToday, key = { "d${it.id}" }) { item ->
-                ItemRow(item, byId[item.categoryId], now, { onClick(item) }, null, Modifier.animateItem(), onReopen = { onReopen(item) })
+                DoneRow(item, { onClick(item) }, { onReopen(item) }, Modifier.animateItem())
             }
         }
     }

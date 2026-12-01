@@ -85,6 +85,12 @@ class ScheduleTest {
         assertEquals(at(18, date = monday.plusDays(6)), nextReviewAt(at(10), java.time.DayOfWeek.SUNDAY, t, sunday))
     }
 
+    @Test fun reviewOffNeverRings() {
+        val overdue = handled.copy(lastReview = monday.minusDays(30))
+        assertEquals(at(10), nextAlarm(emptyList(), overdue, at(10), zone))
+        assertEquals(at(8, date = monday.plusDays(1)), nextAlarm(emptyList(), overdue.copy(reviewOn = false), at(10), zone))
+    }
+
     @Test fun reminderDuringNightIsDeferred() {
         val item = Item(title = "x", remindAt = at(23).toInstant(zone))
         assertEquals(at(7, date = monday.plusDays(1)), nextAlarm(listOf(item), handled, at(10), zone))

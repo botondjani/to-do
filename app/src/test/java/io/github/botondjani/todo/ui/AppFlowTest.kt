@@ -87,6 +87,34 @@ class AppFlowTest {
     @Config(qualifiers = "w390dp-h844dp-xhdpi")
     fun screenshotsLight() = screenshots("light")
 
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun tomorrowLight() = tomorrow("light")
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-night-xhdpi")
+    fun tomorrowDark() = tomorrow("dark")
+
+    /** Nothing left for today: tomorrow's todos, finished ones in short lines; settings with documents. */
+    private fun tomorrow(mode: String) {
+        val dao = (rule.activity.application as App).db.dao()
+        val tomorrow = LocalDate.now().plusDays(1)
+        runBlocking {
+            dao.upsert(Item(title = "Óraterv leadása", priority = 4, deadlineDate = tomorrow, deadlineTime = LocalTime.of(9, 0)))
+            dao.upsert(Item(title = "Fogorvos", scheduledAt = tomorrow.atTime(14, 0)))
+            listOf("Számla befizetése", "Bevásárlás", "Emailek kiküldése").forEach {
+                dao.upsert(Item(title = it, status = io.github.botondjani.todo.data.ItemStatus.DONE, completedAt = java.time.Instant.now()))
+            }
+            dao.insert(io.github.botondjani.todo.data.KnowledgeDoc(title = "Órarend", text = "Panni órái kedden."))
+        }
+        waitFor("Óraterv leadása")
+        shot("tomorrow-$mode")
+        rule.onNodeWithContentDescription("Menü", useUnmergedTree = true).performClick()
+        rule.onNodeWithText("Beállítások").performScrollTo().performClick()
+        rule.onNodeWithText("Dokumentum hozzáadása").performScrollTo()
+        shot("knowledge-$mode")
+    }
+
     private fun screenshots(mode: String) {
         val dao = (rule.activity.application as App).db.dao()
         val today = LocalDate.now()

@@ -29,6 +29,7 @@ import io.github.botondjani.todo.App
 import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
+import io.github.botondjani.todo.data.relevantPassages
 import io.github.botondjani.todo.ui.AppTheme
 import io.github.botondjani.todo.ui.ItemEditor
 import io.github.botondjani.todo.ui.LocalPlaces
@@ -116,7 +117,11 @@ private fun CaptureScreen(onClose: () -> Unit) {
             val wav = recording.wav
             state = CaptureState.Thinking
             val categories = dao.categories().first()
-            val data = VoiceData(dao.openTodosNow() + dao.ideas().first(), dao.habits().first(), dao.checklistItems().first())
+            val docs = dao.docs().first()
+            val base = VoiceData(
+                dao.openTodosNow() + dao.ideas().first(), dao.habits().first(), dao.checklistItems().first(),
+                app.settings.current(), docs.map { it.title },
+            )
             val now = LocalDateTime.now()
             val model = app.settings.geminiModel.first()
             // Hungarian names and words the speech model should listen for.
@@ -127,9 +132,10 @@ private fun CaptureScreen(onClose: () -> Unit) {
                     // Without the speech model (not available for the key): the general model hears the recording itself.
                     val heard = runCatching { transcribe(key, wav, vocabulary) }.getOrNull()
                     when {
-                        heard == null -> callGeminiAudio(key, model, wav, audioPrompt(categories, now, knowledge, data))
+                        heard == null -> callGeminiAudio(key, model, wav, audioPrompt(categories, now, knowledge, base))
                         heard.isBlank() -> VoiceAnswer("", emptyList(), null)
-                        else -> callGeminiVoiceText(key, model, audioPrompt(categories, now, knowledge, data, heard))
+                        // Only the document passages that match what was said go along, never whole documents.
+                        else -> callGeminiVoiceText(key, model, audioPrompt(categories, now, knowledge, base.withPassages(relevantPassages(docs, heard)), heard))
                     }
                 }
             }.getOrElse {
@@ -147,7 +153,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
             val checks = said.filter { it.kind == "checklist" && !it.result.title.isNullOrBlank() }.map {
                 ChecklistItem(title = tidyTitle(it.result.title!!, names), date = it.result.deadlineDate ?: now.toLocalDate().plusDays(1))
             }
-            val changes = applyChanges(app, said, data, categories, names)
+            val changes = applyChanges(app, answer, base, categories, names)
             when {
                 todos.isNotEmpty() || checks.isNotEmpty() || changes.isNotEmpty() || answer.reply != null -> save(todos, checks, changes, answer.reply)
                 said.any { it.kind in CHANGE_KINDS } -> state = CaptureState.Failed("Nem találtam meg, melyikről van szó. Mondd a címét is.")

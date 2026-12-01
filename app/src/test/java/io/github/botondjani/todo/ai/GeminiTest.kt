@@ -139,6 +139,26 @@ class GeminiTest {
         assertTrue(p.contains("gépi leirat: \"holnap panninak óraterv\"") && !p.contains("csatolt"))
     }
 
+    @Test fun settingsAndKnowledgeByVoice() {
+        val answer = parseAudioAnswer(
+            """{"transcript":"kapcsold ki az esti értesítést és jegyezd meg, hogy Bence a kollégám",
+               "items":[{"kind":"knowledge","title":"Bence a kollégám."}],
+               "settings":[{"name":"evening","on":false,"time":null},{"name":"bogus"}]}""",
+        )
+        assertEquals(listOf(SettingChange("evening", on = false)), answer.settings) // unknown names dropped
+        assertEquals("knowledge", answer.items.single().kind)
+    }
+
+    @Test fun onlyMatchingPassagesGoIntoThePrompt() {
+        val data = VoiceData(
+            settings = io.github.botondjani.todo.notify.NotifySettings(),
+            docTitles = listOf("Órarend"),
+            passages = listOf(io.github.botondjani.todo.data.Passage("Órarend", "Panni órái kedden.")),
+        )
+        val p = audioPrompt(categories, now, "", data, heard = "mikor van Panni órája")
+        assertTrue(p.contains("Dokumentumaim a tudásban: Órarend") && p.contains("Panni órái kedden.") && p.contains("esti emlékeztető 22:00"))
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

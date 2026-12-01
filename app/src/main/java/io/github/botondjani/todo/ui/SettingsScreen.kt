@@ -1,10 +1,22 @@
 package io.github.botondjani.todo.ui
 
 import android.Manifest
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.botondjani.todo.ai.geminiErrorText
+import io.github.botondjani.todo.ai.pdfText
+import io.github.botondjani.todo.data.KnowledgeDoc
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -92,11 +104,14 @@ fun SettingsScreen() {
             FilterChip(mute == LocalDateTime.MAX, onClick = { update { it.copy(muteUntil = LocalDateTime.MAX) } }, label = { Text("Bekapcsolásig") })
         }
 
-        Section("Esti emlékeztető")
-        Text("Ekkor szólok, ha még van mára teendőd (a csendes órák sem tiltják, csak a némítás):", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TimeButton(timeLabel(s.eveningTime), s.eveningTime) { time -> update { it.copy(eveningTime = time) } }
+        SwitchSection("Esti emlékeztető", s.eveningOn) { on -> update { it.copy(eveningOn = on) } }
+        if (s.eveningOn) {
+            Text("Ekkor szólok, ha még van mára teendőd (a csendes órák sem tiltják, csak a némítás):", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TimeButton(timeLabel(s.eveningTime), s.eveningTime) { time -> update { it.copy(eveningTime = time) } }
+        }
 
-        Section("Heti összegzés")
+        SwitchSection("Heti összegzés", s.reviewOn) { on -> update { it.copy(reviewOn = on) } }
+        if (s.reviewOn) {
         Text("Ekkor szólok, hogy nézd át a hetet:", color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("H", "K", "Sze", "Cs", "P", "Szo", "V").forEachIndexed { index, name ->
@@ -105,6 +120,7 @@ fun SettingsScreen() {
             }
         }
         ReviewTime(s.reviewTime) { time -> update { it.copy(reviewTime = time) } }
+        }
 
         CalendarSection()
 
@@ -125,6 +141,15 @@ fun SettingsScreen() {
 @Composable
 fun Section(title: String) {
     Text(title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+/** A section title with an on/off switch next to it. */
+@Composable
+private fun SwitchSection(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Section(title) }
+        Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.padding(top = 12.dp))
+    }
 }
 
 @Composable
@@ -390,4 +415,47 @@ private fun KnowledgeSection() {
         modifier = Modifier.fillMaxWidth(),
     )
     Button(onClick = { app.scope.launch { app.settings.setKnowledge(text) } }, enabled = text.trim() != current) { Text("Mentés") }
+
+    val docs by remember { app.db.dao().docs() }.collectAsStateWithLifecycle(emptyList())
+    var status by remember { mutableStateOf<String?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        status = "Beolvasom…"
+        app.scope.launch { status = runCatching { importDoc(app, uri) }.fold({ null }, { it.message ?: "Nem sikerült beolvasni." }) }
+    }
+    Text(
+        "Dokumentumok: a hangos segítő nem olvassa végig őket, csak a mondottakhoz illő pár bekezdést kapja meg belőlük.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    docs.forEach { doc ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(doc.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${doc.text.length} karakter", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { app.scope.launch { app.db.dao().delete(doc) } }) {
+                Icon(Icons.Default.Delete, contentDescription = "${doc.title} törlése")
+            }
+        }
+    }
+    OutlinedButton(onClick = { pick.launch(arrayOf("text/*", "application/pdf")) }) { Text("Dokumentum hozzáadása") }
+    status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+/** Text files as they are; a PDF is read once by Gemini (needs the key). */
+private suspend fun importDoc(app: App, uri: Uri) = withContext(Dispatchers.IO) {
+    val resolver = app.contentResolver
+    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    } ?: "Dokumentum"
+    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("Nem tudom megnyitni.")
+    val text = if (resolver.getType(uri) == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)) {
+        if (bytes.size > 15_000_000) throw Exception("Túl nagy PDF (max. 15 MB).")
+        val key = app.settings.geminiKey.first() ?: throw Exception("PDF-hez Gemini-kulcs kell (egyszer olvassa be). Szöveges fájl kulcs nélkül is megy.")
+        runCatching { pdfText(key, app.settings.geminiModel.first(), bytes) }.getOrElse { throw Exception(geminiErrorText(it)) }
+    } else {
+        bytes.decodeToString()
+    }
+    if (text.isBlank()) throw Exception("Nem találtam benne szöveget.")
+    app.db.dao().insert(KnowledgeDoc(title = name.substringBeforeLast('.'), text = text.trim()))
 }
