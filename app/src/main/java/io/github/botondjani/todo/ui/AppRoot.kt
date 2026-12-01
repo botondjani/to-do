@@ -62,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -388,21 +389,13 @@ fun AppRoot(
             floatingActionButton = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (screen == Screen.CATEGORIES) {
-                        FloatingActionButton(onClick = { editingCategory = Category(name = "", color = categoryColors.first()) }) {
-                            Icon(Icons.Default.Add, contentDescription = "Új kategória")
-                        }
+                        AppFab({ editingCategory = Category(name = "", color = categoryColors.first()) }, rememberVectorPainter(Icons.Default.Add), "Új kategória")
                     } else if (screen == Screen.HABITS) {
-                        FloatingActionButton(onClick = { editingHabit = Habit() }) {
-                            Icon(Icons.Default.Add, contentDescription = "Új szokás")
-                        }
+                        AppFab({ editingHabit = Habit() }, rememberVectorPainter(Icons.Default.Add), "Új szokás")
                     } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES, Screen.REVIEW, Screen.CHECKLIST)) {
-                        // Same size, bigger than standard (76 dp) but not covering half the ticks; typing in the corner, voice above.
-                        FloatingActionButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java)) }, Modifier.size(76.dp)) {
-                            Icon(painterResource(R.drawable.ic_mic), contentDescription = "Hangrögzítés", Modifier.size(32.dp))
-                        }
-                        FloatingActionButton(onClick = { editing = newItem() }, Modifier.size(76.dp)) {
-                            Icon(Icons.Default.Add, contentDescription = "Új elem", Modifier.size(32.dp))
-                        }
+                        // Typing in the corner, voice above it; same size as every other add button.
+                        AppFab({ context.startActivity(Intent(context, CaptureActivity::class.java)) }, painterResource(R.drawable.ic_mic), "Hangrögzítés")
+                        AppFab({ editing = newItem() }, rememberVectorPainter(Icons.Default.Add), "Új elem")
                     }
                 }
             },

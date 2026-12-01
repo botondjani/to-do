@@ -108,7 +108,7 @@ class GeminiTest {
         assertEquals("Óraterv kinyomtatása", edited.title) // not renamed
         assertEquals(1L, edited.categoryId)
         assertEquals(LocalDate.of(2026, 12, 1), edited.deadlineDate)
-        assertNull(edited.scheduledAt) // the new time replaces the old one
+        assertEquals(open[0].scheduledAt, edited.scheduledAt) // deadline and appointment are separate: the time stays
         assertEquals(3, edited.priority) // untouched
     }
 
@@ -218,7 +218,7 @@ class GeminiTest {
 
     @Test fun neverOverridesWhatIsSet() {
         val item = Item(title = "x", categoryId = 2, deadlineDate = LocalDate.of(2026, 12, 4), priority = 5, rawText = "...", aiPending = true)
-        val r = AiResult("y", "Otthon", 1, LocalDate.of(2026, 12, 1), null, LocalDateTime.of(2026, 12, 1, 17, 0))
+        val r = AiResult("y", "Otthon", 1, LocalDate.of(2026, 12, 1), null, null) // a time would be added: deadline and appointment are separate
         val out = applyResult(item, r, categories)
         assertEquals(item.copy(aiPending = false), out)
     }
@@ -229,6 +229,14 @@ class GeminiTest {
         val out = applyResult(item, r, categories)
         assertEquals(LocalDateTime.of(2026, 12, 1, 17, 0), out.scheduledAt)
         assertEquals(4, out.priority)
+    }
+
+    @Test fun deadlineAndAppointmentAreSeparate() {
+        val item = Item(title = "Óraterv", rawText = "péntekig le kell adni, csütörtök 5-kor átnézzük", aiPending = true)
+        val r = AiResult("Óraterv", null, null, LocalDate.of(2026, 12, 4), null, LocalDateTime.of(2026, 12, 3, 17, 0))
+        val out = applyResult(item, r, categories)
+        assertEquals(LocalDate.of(2026, 12, 4), out.deadlineDate)
+        assertEquals(LocalDateTime.of(2026, 12, 3, 17, 0), out.scheduledAt)
     }
 
     @Test fun typedItemOnlyGetsCategory() {

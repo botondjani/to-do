@@ -65,7 +65,8 @@ private val fieldRules = """
     - title: rövid cím. Nagy kezdőbetű, utána normál magyar helyesírás: tulajdonnév nagybetűvel, minden más kisbetűvel, SOHA nem csupa nagybetű. Dátum, idő, kategória és töltelékszavak nélkül.
     - category: csak a felsorolt kategóriák egyike, és csak ha egyértelmű. Ha bizonytalan vagy nincs illő, null.
     - priority: 1–5, csak ha elhangzik („fontos” = 4, „sürgős”, „mindenképp”, „nagyon fontos” = 5, „ráér” = 2), különben null.
-    - deadline_date / deadline_time: határidő, ha „-ig” szerepel, vagy csak dátum van óra nélkül. „Ma este” = ma 21:00.
+    - A határidő és az időpont KÉT KÜLÖN dolog, lehet mindkettő („péntekig le kell adni, csütörtök 5-kor átnézzük”).
+    - deadline_date / deadline_time: határidő („-ig”, „legkésőbb”, „határidő”), vagy ha csak dátum van óra nélkül. „Ma este” = ma 21:00.
     - scheduled_at: konkrét időpont, ha óra szerepel „-ig” nélkül („5-kor”).
     - Napszak: ha nem mondok „reggel”-t / „hajnal”-t / „délelőtt”-öt, az 1–7 óra délután/este („holnap 6” = 18:00, soha nem
       hajnal 6). 8–11 között a teendőből döntsd el (munka, iskola, orvos inkább délelőtt; vacsora, buli, mozi, hívás este inkább este).
@@ -133,13 +134,9 @@ fun applyResult(item: Item, result: AiResult, categories: List<Category>): Item 
         categories.firstOrNull { it.name.equals(result.category, ignoreCase = true) }?.let { out = out.copy(categoryId = it.id) }
     }
     if (item.rawText != null && item.type == ItemType.TODO) {
-        if (out.deadlineDate == null && out.scheduledAt == null) {
-            out = if (result.scheduledAt != null) {
-                out.copy(scheduledAt = result.scheduledAt)
-            } else {
-                out.copy(deadlineDate = result.deadlineDate, deadlineTime = result.deadlineTime.takeIf { result.deadlineDate != null })
-            }
-        }
+        // Deadline and appointment are separate: each is filled on its own if the rules left it empty.
+        if (out.scheduledAt == null && result.scheduledAt != null) out = out.copy(scheduledAt = result.scheduledAt)
+        if (out.deadlineDate == null && result.deadlineDate != null) out = out.copy(deadlineDate = result.deadlineDate, deadlineTime = result.deadlineTime)
         if (out.priority == 3 && result.priority != null) out = out.copy(priority = result.priority)
     }
     return out
@@ -190,17 +187,14 @@ fun findCategory(name: String?, categories: List<Category>): Category? {
     return categories.firstOrNull { (stems(it.name) intersect wanted).isNotEmpty() }
 }
 
-/** An "edit" overrides only what was said; a new time replaces the old one (deadline and appointment exclude each other). */
+/** An "edit" overrides only what was said; deadline and appointment are separate, setting one keeps the other. */
 fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     var out = item
     result.title?.let { out = out.copy(title = it) }
     findCategory(result.category, categories)?.let { out = out.copy(categoryId = it.id) }
     result.priority?.let { out = out.copy(priority = it) }
-    if (result.scheduledAt != null) {
-        out = out.copy(scheduledAt = result.scheduledAt, deadlineDate = null, deadlineTime = null)
-    } else if (result.deadlineDate != null) {
-        out = out.copy(deadlineDate = result.deadlineDate, deadlineTime = result.deadlineTime, scheduledAt = null)
-    }
+    result.scheduledAt?.let { out = out.copy(scheduledAt = it) }
+    result.deadlineDate?.let { out = out.copy(deadlineDate = it, deadlineTime = result.deadlineTime) }
     return out
 }
 
@@ -280,9 +274,8 @@ private fun voiceRules(source: String) = """
       vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date annak a
       reggelnek a dátuma, a többi időmező null.
     - remind_at: ha emlékeztetőt kérek, vagy egy teendőhöz reggeli emlékeztető illik, annak időpontja (pl. holnap 07:30), különben null.
-    - „Emlékeztess, hogy holnap 18-kor fel kell hívnom Bencét” / „szólj 5-kor, hogy…”: időzített teendő. kind "todo",
-      title a teendő („Bence felhívása”), deadline_date + deadline_time az az időpont, remind_at ugyanaz, scheduled_at null
-      (nem naptári esemény).
+    - „Emlékeztess, hogy holnap 18-kor fel kell hívnom Bencét” / „szólj 5-kor, hogy…”: kind "todo", title a teendő
+      („Bence felhívása”), scheduled_at az az időpont, remind_at ugyanaz, deadline null.
     Meglévők: target_id a fenti listák id-ja, target_title az elem címe pontosan úgy, ahogy a listában áll.
     FONTOS: ha egy meglévő elemről beszélek (átsorolás, törlés, prioritás, határidő, kész), SOHA ne hozz létre új "todo"-t
     (pl. „X törlése” vagy „X áthelyezése” címmel) – azt a meglévőt módosítsd.

@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -104,9 +105,7 @@ fun GoalList(
                 }
             }
         }
-        FloatingActionButton(onClick = onNew, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-            Icon(Icons.Default.Add, contentDescription = "Új cél")
-        }
+        AppFab(onNew, rememberVectorPainter(Icons.Default.Add), "Új cél", Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
 }
 

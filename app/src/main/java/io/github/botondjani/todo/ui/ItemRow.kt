@@ -87,7 +87,7 @@ fun ItemList(
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 190.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 170.dp)) {
         items(items, key = { it.id }) { item ->
             ItemRow(
                 item = item,
@@ -125,7 +125,7 @@ fun ItemRow(
     val haptic = LocalHapticFeedback.current
     val tint = if (!done && item.type == ItemType.TODO) priorityTint(displayedPriority(item, now)) else null
     Tile(onClick = onClick, modifier = modifier.alpha(alpha), stripe = category?.let { Color(it.color) }, tint = tint) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 item.title,
                 style = MaterialTheme.typography.bodyLarge,

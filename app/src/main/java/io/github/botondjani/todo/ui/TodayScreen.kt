@@ -62,7 +62,7 @@ fun TodayScreen(
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 190.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 170.dp)) {
         if (checklist.isNotEmpty()) {
             item(key = "checklist") { ChecklistCard(checklist, onChecklistTick) }
         }

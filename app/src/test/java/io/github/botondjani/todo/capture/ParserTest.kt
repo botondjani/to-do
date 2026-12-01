@@ -124,10 +124,11 @@ class ParserTest {
         assertTrue(item.type == ItemType.IDEA && item.deadlineDate == null)
     }
 
-    @Test fun remindMeAtIsATimedTodoNotAnAppointment() {
+    /** A time ("-kor") is an appointment, not a deadline. */
+    @Test fun remindMeAtIsATime() {
         val p = parse("emlékeztess holnap 18-kor hogy fel kell hívnom Bencét", categories, now)
         assertEquals(d(12, 1), p.date)
         assertEquals(t(18), p.time)
-        assertEquals(false, p.scheduled)
+        assertEquals(true, p.scheduled)
     }
 }

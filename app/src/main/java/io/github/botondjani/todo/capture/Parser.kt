@@ -289,8 +289,7 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: 
         priority = priority,
         date = date,
         time = time,
-        // "Emlékeztess holnap 18-kor…": a timed todo with a reminder, not a calendar appointment.
-        scheduled = time != null && !until && words.none { it.startsWith("emlékezte") || it == "szólj" },
+        scheduled = time != null && !until,
         placeId = placeId,
     )
 }

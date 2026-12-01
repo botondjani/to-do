@@ -1,5 +1,8 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.ui.graphics.painter.Painter
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -36,31 +39,31 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/** Round tick: 52 dp touch target, 30 dp circle, orange fill when done. */
+/** Round tick: 48 dp touch target, 26 dp circle, orange fill when done. */
 @Composable
 fun CheckCircle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val scale by animateFloatAsState(if (checked) 1f else 0.6f, label = "check")
     Box(
         modifier
-            .size(52.dp)
+            .size(48.dp)
             .toggleable(
                 value = checked,
                 onValueChange = onCheckedChange,
                 role = Role.Checkbox,
                 interactionSource = null,
-                indication = ripple(bounded = false, radius = 22.dp),
+                indication = ripple(bounded = false, radius = 20.dp),
             ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .size(30.dp)
+                .size(26.dp)
                 .background(if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, CircleShape)
                 .border(2.dp, if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.outline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
-                Icon(Icons.Default.Check, contentDescription = null, Modifier.size(20.dp).scale(scale), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Icon(Icons.Default.Check, contentDescription = null, Modifier.size(18.dp).scale(scale), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
     }
@@ -89,16 +92,16 @@ fun Tile(
     val base = MaterialTheme.colorScheme.surfaceContainerLow
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
-        shape = RoundedCornerShape(14.dp),
+        // Compact: no border, small gaps; the tint and the stripe carry the meaning.
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+        shape = RoundedCornerShape(10.dp),
         color = tint?.compositeOver(base) ?: base,
-        border = BorderStroke(1.dp, tint?.copy(alpha = minOf(1f, tint.alpha * 2.5f)) ?: MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             Modifier
-                .drawBehind { if (stripe != null) drawRect(stripe, size = Size(6.dp.toPx(), size.height)) }
-                .heightIn(min = 56.dp)
-                .padding(start = 16.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                .drawBehind { if (stripe != null) drawRect(stripe, size = Size(4.dp.toPx(), size.height)) }
+                .heightIn(min = 48.dp)
+                .padding(start = 14.dp, end = 0.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
@@ -119,4 +122,12 @@ fun PriorityBadge(shown: Int, raised: Boolean) {
         fontWeight = FontWeight.Bold,
         color = if (high) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/** The one size for every add / voice button (64 dp, 28 dp icon), so they look the same on each screen. */
+@Composable
+fun AppFab(onClick: () -> Unit, icon: Painter, contentDescription: String, modifier: Modifier = Modifier) {
+    FloatingActionButton(onClick = onClick, modifier = modifier.size(64.dp)) {
+        Icon(icon, contentDescription = contentDescription, Modifier.size(28.dp))
+    }
 }

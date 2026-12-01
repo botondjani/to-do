@@ -121,8 +121,12 @@ object Reminders {
         val deadline = item.deadlineDate?.let { d -> item.deadlineTime?.let { d.atTime(it) } }
         val soon = deadline != null && deadline > LocalDateTime.now().plusMinutes(2) && deadline <= LocalDateTime.now().plusMinutes(61)
         val due = deadline != null && !soon && deadline > LocalDateTime.now().minusMinutes(5) && deadline <= LocalDateTime.now().plusMinutes(2)
+        val appointmentNow = item.scheduledAt?.let { it > LocalDateTime.now().minusMinutes(5) && it <= LocalDateTime.now().plusMinutes(2) } == true
+        val appointmentSoon = item.scheduledAt?.let { it > LocalDateTime.now().plusMinutes(2) && it <= LocalDateTime.now().plusMinutes(61) } == true
         val text = when {
             decide -> "Már ${item.postponeCount}× halasztottad. Mi legyen vele?"
+            appointmentNow -> "Most: ${timeLabel(item.scheduledAt.toLocalTime())}"
+            appointmentSoon -> "Hamarosan: ${timeLabel(item.scheduledAt.toLocalTime())}"
             due -> "Most: ${timeLabel(deadline.toLocalTime())}"
             soon -> "Hamarosan lejár: ${timeLabel(deadline.toLocalTime())}"
             else -> listOfNotNull(

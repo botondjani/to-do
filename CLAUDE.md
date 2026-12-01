@@ -21,7 +21,8 @@ Spec: `SPEC.md`. Építési terv, fázisok, döntések: `PLAN.md`. Mindig az akt
 ## Dizájn
 - Tinta + papír + egy erős narancs kiemelőszín (`ui/Theme.kt`). Narancs kitöltésen tinta szöveg (fehér nem éri el az AA-t); narancs szöveg világosban a sötétebb `primary`.
 - Betűk: Bricolage Grotesque (címek, `titleLarge` és felette), Manrope (minden más). OFL licenc: `licenses/`.
-- Listasor = `Tile` (lekerekített csempe, 1 px keret, árnyék nélkül) + jobb oldalt `CheckCircle`. Prioritás `PriorityBadge`, a P3 (alapérték) nem látszik.
+- Listasor = `Tile` (kompakt, min. 48 dp, keret és árnyék nélkül; háttér a prioritás szerint, bal szélen kategóriacsík) + jobb oldalt `CheckCircle`. Prioritás `PriorityBadge`, a P3 (alapérték) nem látszik.
+- Hozzáadás / hang gomb mindenhol `AppFab` (64 dp).
 
 ## Ellenőrzés (minden lépés után)
 1. `./gradlew lintDebug testDebugUnitTest assembleRelease` (Lint: 0 hiba)

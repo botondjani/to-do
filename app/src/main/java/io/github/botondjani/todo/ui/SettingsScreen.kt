@@ -107,7 +107,7 @@ fun SettingsScreen() {
         val lockMic by remember { app.settings.lockMic }.collectAsStateWithLifecycle(false)
         SwitchSection("Mikrofon a zárolt képernyőn", lockMic) { on -> app.scope.launch { app.settings.setLockMic(on) } }
         Text(
-            "Egy csendes értesítés marad fent mikrofonnal, zárolva is egy koppintás. A Gyorsbeállítások „Hangrögzítés” csempéje is megy zárolva. " +
+            "Zároláskor legfelül megjelenik egy csendes értesítés mikrofonnal: egy koppintás és mondhatod. Feloldáskor eltűnik. " +
                 "Zárolva bárki felvehet vele teendőt; szerkeszteni csak feloldás után lehet.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

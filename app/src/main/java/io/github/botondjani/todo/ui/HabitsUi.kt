@@ -93,7 +93,7 @@ fun HabitList(
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 190.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 170.dp)) {
         items(habits, key = { it.id }) { habit ->
             HabitRow(habit, byId[habit.categoryId], done[habit.id].orEmpty(), runningHabitId == habit.id, onClick, onToggle, onTimer)
         }

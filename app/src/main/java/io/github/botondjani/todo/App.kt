@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class App : Application() {
     val db by lazy { Room.databaseBuilder(this, AppDatabase::class.java, DB_NAME).build() }
@@ -31,8 +32,9 @@ class App : Application() {
         Reminders.createChannel(this)
         ChecklistNotifier.createChannel(this)
         io.github.botondjani.todo.capture.Voice.createChannel(this)
+        io.github.botondjani.todo.capture.LockMic.createChannel(this)
         // The lock-screen mic follows its setting (also after a reboot: the process starts again).
-        scope.launch { settings.lockMic.collect { io.github.botondjani.todo.capture.LockMic.update(this@App, it) } }
+        scope.launch { settings.lockMic.collect { on -> withContext(Dispatchers.Main) { io.github.botondjani.todo.capture.LockMic.update(this@App, on) } } }
         // Any change to todos or notification settings re-arms the alarm.
         scope.launch {
             combine(db.dao().openTodos(), settings.notify, db.dao().checklistItems()) { _, _, _ -> }.collect { Reminders.schedule(this@App) }
