@@ -54,6 +54,12 @@ data class Item(
     val milestoneId: Long? = null,
     /** "ha a boltnál vagy": reminds on arrival. */
     val placeId: Long? = null,
+    /** Repeats on these weekdays (bit dayOfWeek.value - 1, Monday = bit 0; 127 = every day), 0 = once. See Repeat.kt. */
+    @ColumnInfo(defaultValue = "0") val repeatDays: Int = 0,
+    /** Last day of the series ("december 24-ig"), null = no end. */
+    val repeatUntil: LocalDate? = null,
+    /** Each occurrence reminds at this time of its day. */
+    val repeatTime: LocalTime? = null,
 )
 
 /** A saved place for arrival reminders ("Jelenlegi helyem mentése"). */

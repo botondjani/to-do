@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.startRepeat
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -75,7 +76,12 @@ private fun CaptureScreen(onClose: () -> Unit) {
         onDispose { Voice.screenOpen = false }
     }
 
-    fun withReminder(item: Item) = item.withReminder(null, Instant.now(), ZoneId.systemDefault())
+    /** A repeating one starts its series (its first occurrence reminds); others get the usual heads-up. */
+    fun withReminder(item: Item) = if (item.repeatDays != 0) {
+        item.startRepeat(item.repeatDays, item.repeatUntil, item.repeatTime, LocalDateTime.now(), ZoneId.systemDefault())
+    } else {
+        item.withReminder(null, Instant.now(), ZoneId.systemDefault())
+    }
 
     // Online with a Gemini key: Gemini hears the recording (works without Android's Hungarian support).
     // Otherwise Android's recognizer + the offline rules; Gemini tidies up later if it can.

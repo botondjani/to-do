@@ -1,5 +1,7 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.reopen
+import io.github.botondjani.todo.data.complete
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
@@ -308,7 +310,7 @@ class DoneAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ItemKey] ?: return
         val dao = (context.applicationContext as App).db.dao()
-        dao.item(id)?.let { dao.upsert(it.copy(status = ItemStatus.DONE, completedAt = Instant.now())) }
+        dao.item(id)?.let { dao.complete(it) }
         updateWidgets(context)
     }
 }
@@ -318,7 +320,7 @@ class ReopenAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ItemKey] ?: return
         val dao = (context.applicationContext as App).db.dao()
-        dao.item(id)?.let { dao.upsert(it.copy(status = ItemStatus.OPEN, completedAt = null)) }
+        dao.item(id)?.let { dao.reopen(it) }
         updateWidgets(context)
     }
 }

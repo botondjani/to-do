@@ -1,6 +1,8 @@
 package io.github.botondjani.todo.capture
 
 import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.EVERY_DAY
+import io.github.botondjani.todo.data.WEEKDAYS
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.Place
@@ -20,9 +22,15 @@ data class Parsed(
     /** Time without "-ig": an appointment, not a deadline. */
     val scheduled: Boolean = false,
     val placeId: Long? = null,
+    /** "minden reggel", "hétfőnként": weekday bits (see Repeat.kt); [time] is then the daily reminder. */
+    val repeatDays: Int = 0,
 ) {
+    /** A repeating one still needs [startRepeat] (it knows today). */
     fun toItem(): Item {
         val todo = type == ItemType.TODO
+        if (todo && repeatDays != 0) {
+            return Item(type = type, title = title, categoryId = categoryId, priority = priority ?: 3, placeId = placeId, repeatDays = repeatDays, repeatTime = time)
+        }
         val appointment = todo && scheduled && date != null && time != null
         return Item(
             type = type,
@@ -66,6 +74,10 @@ private val leadingFillers = setOf(
 )
 private val pmWords = setOf("délután", "este")
 private val dayPartWords = pmWords + setOf("reggel", "délelőtt", "éjjel")
+private val partTimes = mapOf(
+    "reggel" to LocalTime.of(8, 0), "délelőtt" to LocalTime.of(10, 0), "délután" to LocalTime.of(15, 0),
+    "este" to LocalTime.of(20, 0), "éjjel" to LocalTime.of(22, 0),
+)
 
 /** Capitalized words in the knowledge text ("Panni a barátnőm, Bence a kollégám") are names to spell right. */
 fun knowledgeNames(knowledge: String): List<String> =
@@ -192,6 +204,29 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: 
         }
     }
 
+    // Repeat: "minden reggel", "naponta", "hétköznap", "minden hétfőn" (the time of day is read below)
+    var repeatDays = 0
+    var repeatPart: Int? = null
+    for (i in words.indices) {
+        if (!free(i)) continue
+        val w = words[i]
+        val next = at(i + 1)
+        when {
+            w == "naponta" || w == "mindennap" || w == "mindennapra" -> { repeatDays = EVERY_DAY; use(i) }
+            w.startsWith("hétköznap") -> { repeatDays = WEEKDAYS; use(i) }
+            w.endsWith("nként") && weekdays.any { (stem, _) -> w.startsWith(stem) } ->
+                weekdays.first { (stem, _) -> w.startsWith(stem) }.let { repeatDays = repeatDays or (1 shl (it.second.value - 1)); use(i) }
+            w == "minden" && next != null -> {
+                val weekday = weekdays.firstOrNull { (stem, _) -> next.startsWith(stem) && next.length - stem.length <= 4 }
+                when {
+                    weekday != null -> { repeatDays = repeatDays or (1 shl (weekday.second.value - 1)); use(i, i + 1) }
+                    next.startsWith("nap") -> { repeatDays = EVERY_DAY; use(i, i + 1) }
+                    next in dayPartWords -> { repeatDays = EVERY_DAY; use(i); repeatPart = i + 1 }
+                }
+            }
+        }
+    }
+
     // Date
     var date: LocalDate? = null
     var until = false // "-ig": a deadline
@@ -275,7 +310,14 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: 
         if (w.endsWith("ig")) until = true
         use(*indices.toIntArray())
     }
-    if (time != null && date == null) date = if (time > now.toLocalTime()) today else today.plusDays(1)
+    if (repeatDays != 0) {
+        // "minden reggel" without a time: the part of the day decides.
+        val part = repeatPart?.takeIf { free(it) }
+        if (time == null && part != null) time = partTimes[words[part]]
+        part?.let { use(it) }
+    } else if (time != null && date == null) {
+        date = if (time > now.toLocalTime()) today else today.plusDays(1)
+    }
 
     // Title
     var rest = words.indices.filter { !used[it] }
@@ -289,7 +331,8 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: 
         priority = priority,
         date = date,
         time = time,
-        scheduled = time != null && !until,
+        scheduled = time != null && !until && repeatDays == 0,
+        repeatDays = repeatDays,
         placeId = placeId,
     )
 }

@@ -1,5 +1,8 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.startRepeat
+import io.github.botondjani.todo.data.reopen
+import io.github.botondjani.todo.data.complete
 import io.github.botondjani.todo.App
 import io.github.botondjani.todo.ai.AiItem
 import io.github.botondjani.todo.ai.SettingChange
@@ -163,12 +166,16 @@ private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, c
                         Change(before.title, "Törölve") { dao.upsert(before.copy(calendarEventId = null)) }
                     }
                     "done" -> {
-                        dao.upsert(before.copy(status = ItemStatus.DONE, completedAt = Instant.now()))
-                        Change(before.title, "Kipipálva") { dao.upsert(before) }
+                        dao.complete(before)
+                        Change(before.title, "Kipipálva") { dao.reopen(before) }
                     }
                     else -> {
-                        val edited = applyEdit(before, ai.result.copy(title = ai.result.title?.let { tidyTitle(it, names) }), categories)
-                            .withReminder(before, Instant.now(), zone)
+                        val applied = applyEdit(before, ai.result.copy(title = ai.result.title?.let { tidyTitle(it, names) }), categories)
+                        val edited = if (ai.repeatDays != 0) {
+                            applied.startRepeat(ai.repeatDays, ai.repeatUntil, ai.remindAt?.toLocalTime(), LocalDateTime.now(), zone)
+                        } else {
+                            applied.withReminder(before, Instant.now(), zone)
+                        }
                         val after = ai.remindAt?.atZone(zone)?.toInstant()?.takeIf { it > Instant.now() }?.let { edited.copy(remindAt = it) } ?: edited
                         dao.upsert(after)
                         Change(after.title, "Módosítva", edited = after) { dao.upsert(before) }

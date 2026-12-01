@@ -158,6 +158,9 @@ data class AiItem(
     /** The target's title as Gemini read it from the list: a check on (and a fallback for) [targetId]. */
     val targetTitle: String? = null,
     val habit: HabitSpec? = null,
+    /** A repeating todo: weekday bits (Monday = bit 0), 0 = once; [repeatUntil] its last day. */
+    val repeatDays: Int = 0,
+    val repeatUntil: LocalDate? = null,
 )
 
 /** "habit": how often. [days]: 1 = Monday. */
@@ -222,6 +225,8 @@ private val audioSchema: JSONObject = run {
         .put("title", nullable("string"))
         .put("target_id", nullable("integer"))
         .put("target_title", nullable("string"))
+        .put("repeat_days", JSONObject().put("type", "array").put("items", JSONObject().put("type", "integer")).put("description", "ismétlődés napjai, 1 = hétfő … 7 = vasárnap; minden nap = 1–7"))
+        .put("repeat_until", nullable("string").put("description", "YYYY-MM-DD"))
         .put("habit_frequency", nullable("string").put("description", "daily | weekly | days"))
         .put("times_per_week", nullable("integer"))
         .put("days", JSONObject().put("type", "array").put("items", JSONObject().put("type", "integer")).put("description", "1 = hétfő … 7 = vasárnap"))
@@ -274,6 +279,10 @@ private fun voiceRules(source: String) = """
       vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date annak a
       reggelnek a dátuma, a többi időmező null.
     - remind_at: ha emlékeztetőt kérek, vagy egy teendőhöz reggeli emlékeztető illik, annak időpontja (pl. holnap 07:30), különben null.
+    - Ismétlődő teendő („minden reggel emlékeztess, hogy…”, „minden hétfőn…”, „hétköznaponként…”): kind "todo",
+      repeat_days a napok (minden nap = [1,2,3,4,5,6,7], hétköznap = [1,2,3,4,5]), remind_at az első alkalom időpontja
+      (reggel = 08:00, ha nem mondok órát), repeat_until az utolsó nap, ha kiderül (pl. adventi kalendárium = december 24.),
+      deadline és scheduled_at null. Egyszeri teendőnél repeat_days üres.
     - „Emlékeztess, hogy holnap 18-kor fel kell hívnom Bencét” / „szólj 5-kor, hogy…”: kind "todo", title a teendő
       („Bence felhívása”), scheduled_at az az időpont, remind_at ugyanaz, deadline null.
     Meglévők: target_id a fenti listák id-ja, target_title az elem címe pontosan úgy, ahogy a listában áll.
@@ -285,6 +294,7 @@ private fun voiceRules(source: String) = """
       „az emailek legyenek ötös prioritásúak / sürgősek” → {"kind":"edit","target_id":7,"target_title":"Emailek kiküldése","priority":5}
       „a számla ráér, legyen kettes” → {"kind":"edit",…,"priority":2}
       „az óratervnek legkésőbb holnap legyen a határideje” → {"kind":"edit",…,"deadline_date":"<holnap>"}
+      „ez legyen minden reggel” → {"kind":"edit",…,"repeat_days":[1,2,3,4,5,6,7],"remind_at":"<első alkalom 08:00>"}
     - "done": teendő kész („a számlát befizettem”, „pipáld ki a…”).
     - "delete": teendő vagy ötlet törlése („töröld a fogorvost”, „a futócipő mégse kell”, „vedd ki a listáról”)
       → {"kind":"delete","target_id":…,"target_title":"…"}
@@ -406,6 +416,8 @@ fun parseAudioAnswer(text: String): VoiceAnswer {
                     ?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
                 targetId = if (obj.has("target_id") && !obj.isNull("target_id")) obj.optLong("target_id") else null,
                 targetTitle = obj.optString("target_title").takeIf { obj.has("target_title") && !obj.isNull("target_title") && it.isNotBlank() },
+                repeatDays = obj.optJSONArray("repeat_days")?.let { a -> (0 until a.length()).map { a.optInt(it) }.filter { it in 1..7 }.fold(0) { bits, d -> bits or (1 shl (d - 1)) } } ?: 0,
+                repeatUntil = obj.optString("repeat_until").takeIf { obj.has("repeat_until") && !obj.isNull("repeat_until") }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 habit = obj.optString("habit_frequency").takeIf { obj.has("habit_frequency") && !obj.isNull("habit_frequency") }?.let { frequency ->
                     HabitSpec(
                         frequency,

@@ -175,6 +175,15 @@ class GeminiTest {
         assertNull(findCategory("Munka", categories))
     }
 
+    @Test fun repeatingTodo() {
+        val item = parseAudioAnswer(
+            """{"transcript":"minden reggel emlékeztess, hogy nyissam ki az adventi kalendáriumot","items":[{"kind":"todo",
+               "title":"Adventi kalendárium kinyitása","repeat_days":[1,2,3,4,5,6,7],"repeat_until":"2026-12-24","remind_at":"2026-12-02T08:00"}]}""",
+        ).items.single()
+        assertEquals(0b1111111, item.repeatDays)
+        assertEquals(LocalDate.of(2026, 12, 24), item.repeatUntil)
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

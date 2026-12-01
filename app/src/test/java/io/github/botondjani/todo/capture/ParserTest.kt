@@ -131,4 +131,19 @@ class ParserTest {
         assertEquals(t(18), p.time)
         assertEquals(true, p.scheduled)
     }
+
+    @Test fun everyMorning() {
+        val p = parse("minden reggel ki kell nyitni az adventi kalendáriumot", categories, now)
+        assertEquals(io.github.botondjani.todo.data.EVERY_DAY, p.repeatDays)
+        assertEquals(t(8), p.time)
+        assertEquals(false, p.scheduled)
+        assertTrue(p.title.contains("adventi kalendáriumot"))
+    }
+
+    @Test fun everyMondayAtSeven() {
+        val p = parse("minden hétfőn reggel 7-kor edzés", categories, now)
+        assertEquals(1, p.repeatDays)
+        assertEquals(t(7), p.time)
+        assertEquals("Edzés", p.title)
+    }
 }

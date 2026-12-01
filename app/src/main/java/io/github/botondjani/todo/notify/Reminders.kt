@@ -1,5 +1,7 @@
 package io.github.botondjani.todo.notify
 
+import io.github.botondjani.todo.data.complete
+import io.github.botondjani.todo.data.rolledForward
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -46,10 +48,14 @@ object Reminders {
         val zone = ZoneId.systemDefault()
         val now = LocalDateTime.now()
         val settings = app.settings.current()
+        // A repeating todo left undone moves to today, with today's reminder; a wake-up just after midnight does it in time.
+        val open = app.db.dao().openTodosNow()
+        open.forEach { item -> item.rolledForward(now, zone)?.let { app.db.dao().upsert(it) } }
+        val rollAt = now.toLocalDate().plusDays(1).atTime(0, 1).takeIf { open.any { it.repeatDays != 0 } }
         // The checklist ignores quiet hours, so it isn't shifted by them.
         val checklistAt = if (app.db.dao().checklistItems().first().isNotEmpty()) nextChecklistAt(now, settings.checklistTime) else null
         // The evening check is asked for at a set time (22:00 by default), so quiet hours don't move it either.
-        val next = listOfNotNull(nextAlarm(app.db.dao().openTodosNow(), settings, now, zone), checklistAt, nextEveningAt(now, settings).takeIf { settings.eveningOn }).minOrNull()
+        val next = listOfNotNull(nextAlarm(app.db.dao().openTodosNow(), settings, now, zone), checklistAt, nextEveningAt(now, settings).takeIf { settings.eveningOn }, rollAt).minOrNull()
         val alarms = context.getSystemService(AlarmManager::class.java)
         val pending = PendingIntent.getBroadcast(
             context, 0, Intent(context, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -253,7 +259,7 @@ class ActionReceiver : BroadcastReceiver() {
         val now = LocalDateTime.now()
         val zone = ZoneId.systemDefault()
         when (Action.valueOf(intent.action ?: return@async)) {
-            Action.DONE -> dao.upsert(item.copy(status = ItemStatus.DONE, completedAt = Instant.now()))
+            Action.DONE -> dao.complete(item)
             Action.LATER -> dao.upsert(postpone(item, now, zone, tomorrow = false))
             Action.TOMORROW -> dao.upsert(postpone(item, now, zone, tomorrow = true))
             Action.LATER_RESET -> dao.upsert(postpone(item, now, zone, tomorrow = true).copy(postponeCount = 0))

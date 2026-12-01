@@ -1,5 +1,7 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.reopen
+import io.github.botondjani.todo.data.complete
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -201,7 +203,7 @@ fun AppRoot(
         write {
             if (timing) stopTimer(Instant.now(), LocalDate.now())
             delay(350) // let the check animation play before the row leaves
-            upsert(item.copy(status = ItemStatus.DONE, completedAt = Instant.now()))
+            this.complete(item) // the DAO one (next occurrence of a repeating todo), not this function
         }
         // No message: the tick is enough, and "Ma kész" can reopen it.
     }
@@ -438,7 +440,7 @@ fun AppRoot(
                         onClick = { editing = it },
                         onDone = ::complete,
                         doneToday = doneToday,
-                        onReopen = { item -> write { upsert(item.copy(status = ItemStatus.OPEN, completedAt = null)) } },
+                        onReopen = { item -> write { reopen(item) } },
                         onDelete = ::delete,
                         others = sorted.orEmpty().filter { !isForToday(it, now) } - unsortedToday.toSet(),
                         tomorrow = now.toLocalDate().plusDays(1).let { day ->

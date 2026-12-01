@@ -1,5 +1,7 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.material.icons.filled.Refresh
+import io.github.botondjani.todo.data.repeatLabel
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -169,6 +171,15 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
             if (category != null) {
                 CategoryDot(category)
                 Text(category.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (item.repeatDays != 0) {
+                Icon(Icons.Default.Refresh, contentDescription = "Ismétlődik", Modifier.size(12.dp))
+                Text(
+                    listOfNotNull(repeatLabel(item.repeatDays), item.repeatTime?.let(::timeLabel), item.repeatUntil?.let { "${dateLabel(it, now.toLocalDate()).removeSuffix(".")}-ig" })
+                        .joinToString(" "),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             item.scheduledAt?.let { at ->
                 Icon(Icons.Default.DateRange, contentDescription = "Időpont", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)

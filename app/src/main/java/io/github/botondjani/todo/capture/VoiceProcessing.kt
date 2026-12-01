@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.startRepeat
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -86,13 +87,22 @@ object Voice {
 
         val said = answer.items
         val zone = ZoneId.systemDefault()
-        fun withReminder(item: Item) = item.withReminder(null, Instant.now(), zone)
+        /** A repeating one starts its series (its first occurrence reminds); others get the usual heads-up. */
+        fun withReminder(item: Item) = if (item.repeatDays != 0) {
+            item.startRepeat(item.repeatDays, item.repeatUntil, item.repeatTime, LocalDateTime.now(), zone)
+        } else {
+            item.withReminder(null, Instant.now(), zone)
+        }
         val todos = said.filter { (it.kind == "todo" || it.kind == "idea") && !it.result.title.isNullOrBlank() }.map { ai ->
-            val item = withReminder(
-                applyResult(Item(type = if (ai.kind == "idea") ItemType.IDEA else ItemType.TODO, title = tidyTitle(ai.result.title!!, names), rawText = answer.transcript), ai.result, categories),
-            )
-            // An explicitly asked reminder ("reggel szólj") wins over the deadline heads-up.
-            ai.remindAt?.atZone(zone)?.toInstant()?.takeIf { it > Instant.now() }?.let { item.copy(remindAt = it) } ?: item
+            val base = applyResult(Item(type = if (ai.kind == "idea") ItemType.IDEA else ItemType.TODO, title = tidyTitle(ai.result.title!!, names), rawText = answer.transcript), ai.result, categories)
+            if (ai.repeatDays != 0 && base.type == ItemType.TODO) {
+                // "Minden reggel emlékeztess…": a series, reminding each day at the asked time.
+                withReminder(base.copy(repeatDays = ai.repeatDays, repeatUntil = ai.repeatUntil, repeatTime = ai.remindAt?.toLocalTime() ?: base.scheduledAt?.toLocalTime()))
+            } else {
+                val item = withReminder(base)
+                // An explicitly asked reminder ("reggel szólj") wins over the deadline heads-up.
+                ai.remindAt?.atZone(zone)?.toInstant()?.takeIf { it > Instant.now() }?.let { item.copy(remindAt = it) } ?: item
+            }
         }
         val checks = said.filter { it.kind == "checklist" && !it.result.title.isNullOrBlank() }.map {
             ChecklistItem(title = tidyTitle(it.result.title!!, names), date = it.result.deadlineDate ?: now.toLocalDate().plusDays(1))

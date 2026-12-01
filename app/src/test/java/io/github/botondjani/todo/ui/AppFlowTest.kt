@@ -22,6 +22,7 @@ import io.github.botondjani.todo.MainActivity
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
+import io.github.botondjani.todo.data.startRepeat
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -103,6 +104,7 @@ class AppFlowTest {
         runBlocking {
             dao.upsert(Item(title = "Óraterv leadása", priority = 4, deadlineDate = tomorrow, deadlineTime = LocalTime.of(9, 0)))
             dao.upsert(Item(title = "Fogorvos", scheduledAt = tomorrow.atTime(14, 0)))
+            dao.upsert(Item(title = "Adventi kalendárium").startRepeat(io.github.botondjani.todo.data.EVERY_DAY, LocalDate.of(2026, 12, 24), LocalTime.of(7, 0), java.time.LocalDateTime.now(), java.time.ZoneId.systemDefault()).copy(deadlineDate = tomorrow))
             dao.upsert(Item(title = "Szekrény összeszerelése", deadlineDate = tomorrow.plusDays(5), createdAt = java.time.Instant.now().minusSeconds(86_400 * 2)))
             listOf("Számla befizetése", "Bevásárlás", "Emailek kiküldése").forEach {
                 dao.upsert(Item(title = it, status = io.github.botondjani.todo.data.ItemStatus.DONE, completedAt = java.time.Instant.now()))

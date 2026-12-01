@@ -13,6 +13,7 @@ fun displayedPriority(item: Item, now: LocalDateTime): Int = maxOf(item.priority
 
 private fun deadlinePressure(item: Item, now: LocalDateTime): Int {
     val date = item.deadlineDate ?: return 1
+    if (item.repeatDays != 0) return 1 // a routine ("minden reggel") isn't urgent because it's due today
     if (isOverdue(item, now)) return 5
     return when (ChronoUnit.DAYS.between(now.toLocalDate(), date)) {
         0L -> {

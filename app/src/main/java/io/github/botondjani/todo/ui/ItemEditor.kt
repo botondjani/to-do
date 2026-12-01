@@ -1,5 +1,9 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.startRepeat
+import io.github.botondjani.todo.data.DEFAULT_REPEAT_TIME
+import io.github.botondjani.todo.data.WEEKDAYS
+import io.github.botondjani.todo.data.EVERY_DAY
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -59,6 +63,7 @@ import io.github.botondjani.todo.data.Place
 import io.github.botondjani.todo.notify.withReminder
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -161,6 +166,21 @@ fun ItemEditor(
                         }
                     }
                 }
+                Field("Ismétlés") {
+                    ChipRow {
+                        val weekly = 1 shl ((item.deadlineDate ?: today).dayOfWeek.value - 1)
+                        listOf(0 to "Nincs", EVERY_DAY to "Naponta", WEEKDAYS to "Hétköznap", weekly to "Hetente").forEach { (days, label) ->
+                            FilterChip(
+                                selected = item.repeatDays == days || (days == weekly && item.repeatDays != 0 && item.repeatDays !in setOf(EVERY_DAY, WEEKDAYS)),
+                                onClick = { item = item.copy(repeatDays = days, repeatTime = if (days == 0) null else item.repeatTime ?: DEFAULT_REPEAT_TIME) },
+                                label = { Text(label) },
+                            )
+                        }
+                        if (item.repeatDays != 0) {
+                            AssistChip(onClick = { picker = Picker.REPEAT_TIME }, label = { Text("Szól: ${timeLabel(item.repeatTime ?: DEFAULT_REPEAT_TIME)}") })
+                        }
+                    }
+                }
                 Field("Időigény") {
                     ChipRow {
                         listOf(null to "–", 15 to "15 p", 30 to "30 p", 60 to "1 ó", 120 to "2 ó").forEach { (minutes, label) ->
@@ -203,7 +223,16 @@ fun ItemEditor(
                         }
                         // New items without a category go to Gemini for sorting (stay in the inbox if unclear).
                         val sorted = if (initial.id == 0L && clean.categoryId == null) clean.copy(aiPending = true) else clean
-                        onSave(sorted.withReminder(initial.takeIf { it.id != 0L }, Instant.now(), ZoneId.systemDefault()))
+                        val zone = ZoneId.systemDefault()
+                        val repeatChanged = sorted.repeatDays != initial.repeatDays || sorted.repeatTime != initial.repeatTime
+                        onSave(
+                            when {
+                                // A new or changed series starts again: today's (or the next) occurrence with its reminder.
+                                sorted.repeatDays != 0 && repeatChanged -> sorted.startRepeat(sorted.repeatDays, sorted.repeatUntil, sorted.repeatTime, LocalDateTime.now(), zone)
+                                sorted.repeatDays != 0 -> sorted
+                                else -> sorted.copy(repeatUntil = null).withReminder(initial.takeIf { it.id != 0L }, Instant.now(), zone)
+                            },
+                        )
                     },
                     enabled = item.title.isNotBlank(),
                 ) { Text("Mentés") }
@@ -240,6 +269,20 @@ fun ItemEditor(
                 },
             ) { DatePicker(state) }
         }
+        Picker.REPEAT_TIME -> {
+            val initialTime = item.repeatTime ?: DEFAULT_REPEAT_TIME
+            val state = rememberTimePickerState(initialTime.hour, initialTime.minute, is24Hour = true)
+            AlertDialog(
+                onDismissRequest = { picker = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        item = item.copy(repeatTime = LocalTime.of(state.hour, state.minute))
+                        picker = null
+                    }) { Text("OK") }
+                },
+                text = { TimePicker(state) },
+            )
+        }
         Picker.DEADLINE_TIME, Picker.APPOINTMENT_TIME -> {
             val deadline = current == Picker.DEADLINE_TIME
             val initialTime = (if (deadline) item.deadlineTime else item.scheduledAt?.toLocalTime()) ?: LocalTime.of(9, 0)
@@ -268,7 +311,7 @@ fun ItemEditor(
     }
 }
 
-private enum class Picker { DEADLINE_DATE, DEADLINE_TIME, APPOINTMENT_DATE, APPOINTMENT_TIME }
+private enum class Picker { DEADLINE_DATE, DEADLINE_TIME, APPOINTMENT_DATE, APPOINTMENT_TIME, REPEAT_TIME }
 
 /** A label on the left, the choice next to it: one line per field. */
 @Composable
