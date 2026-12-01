@@ -72,7 +72,7 @@ import java.util.Locale
 /** The app's own colours on the home screen too. */
 val WidgetColors = ColorProviders(light = LightColors, dark = DarkColors)
 
-private val ItemKey = ActionParameters.Key<Long>("itemId")
+internal val ItemKey = ActionParameters.Key<Long>("itemId")
 private val dateFormat = DateTimeFormatter.ofPattern("EEEE, MMM d.", Locale.forLanguageTag("hu"))
 
 /** Everything the widgets show, read fresh on each update. */
@@ -120,12 +120,15 @@ private fun meta(item: Item, data: WidgetData): String = listOfNotNull(
 
 @Composable
 private fun Tick(done: Boolean, label: String, onTick: androidx.glance.action.Action, tint: ColorProvider = GlanceTheme.colors.outline) {
-    Image(
-        ImageProvider(if (done) R.drawable.ic_check_circle else R.drawable.ic_ring),
-        contentDescription = label,
-        colorFilter = ColorFilter.tint(if (done) GlanceTheme.colors.primaryContainer else tint),
-        modifier = GlanceModifier.size(32.dp).clickable(onTick),
-    )
+    // 48 dp to tap, 30 dp to see; always at the right end of the row.
+    Box(GlanceModifier.size(48.dp).clickable(onTick), contentAlignment = Alignment.Center) {
+        Image(
+            ImageProvider(if (done) R.drawable.ic_check_circle else R.drawable.ic_ring),
+            contentDescription = label,
+            colorFilter = ColorFilter.tint(if (done) GlanceTheme.colors.primaryContainer else tint),
+            modifier = GlanceModifier.size(30.dp),
+        )
+    }
 }
 
 @Composable
@@ -180,10 +183,9 @@ class TodayWidget : GlanceAppWidget() {
                             Column(GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(GlanceTheme.colors.primaryContainer).padding(10.dp)) {
                                 Text("Ne hagyd otthon!", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onPrimaryContainer))
                                 data.checklist.forEach { item ->
-                                    Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(item.title, maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onPrimaryContainer))
                                         Tick(false, "Megvan: ${item.title}", actionRunCallback<ChecklistAction>(actionParametersOf(ItemKey to item.id)), GlanceTheme.colors.onPrimaryContainer)
-                                        Spacer(GlanceModifier.width(8.dp))
-                                        Text(item.title, maxLines = 1, style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onPrimaryContainer))
                                     }
                                 }
                             }
@@ -194,7 +196,7 @@ class TodayWidget : GlanceAppWidget() {
                     item { Text("Nincs mára teendő. Élvezd.", style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurfaceVariant)) }
                 }
                 items(data.todos, itemId = { it.id }) { item ->
-                    Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         ColorBar(item.categoryId?.let { data.categories[it] })
                         Spacer(GlanceModifier.width(8.dp))
                         Column(GlanceModifier.defaultWeight().clickable(actionStartActivity(Reminders.openItemIntent(context, item.id)))) {
@@ -210,7 +212,7 @@ class TodayWidget : GlanceAppWidget() {
                         Text("Szokások", modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
                     }
                     items(data.habits, itemId = { -it.first.id - 1_000_000 }) { (habit, done) ->
-                        Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             ColorBar(habit.categoryId?.let { data.categories[it] })
                             Spacer(GlanceModifier.width(8.dp))
                             Text(habit.title, maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurface))
@@ -223,7 +225,7 @@ class TodayWidget : GlanceAppWidget() {
                         Text("Ma kész (${data.done.size})", modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
                     }
                     items(data.done, itemId = { -it.id }) { item ->
-                        Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             ColorBar(item.categoryId?.let { data.categories[it] })
                             Spacer(GlanceModifier.width(8.dp))
                             Text(
@@ -256,8 +258,6 @@ class NextWidget : GlanceAppWidget() {
             if (next != null) {
                 ColorBar(next.categoryId?.let { data.categories[it] })
                 Spacer(GlanceModifier.width(8.dp))
-                Tick(false, "Kész: ${next.title}", actionRunCallback<DoneAction>(actionParametersOf(ItemKey to next.id)))
-                Spacer(GlanceModifier.width(8.dp))
             }
             Column(GlanceModifier.defaultWeight().fillMaxHeight().clickable(actionStartActivity(Intent(context, MainActivity::class.java))), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -277,7 +277,8 @@ class NextWidget : GlanceAppWidget() {
                     style = TextStyle(fontSize = 12.sp, color = if (data.checklist.isNotEmpty()) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant),
                 )
             }
-            Spacer(GlanceModifier.width(8.dp))
+            if (next != null) Tick(false, "Kész: ${next.title}", actionRunCallback<DoneAction>(actionParametersOf(ItemKey to next.id)))
+            Spacer(GlanceModifier.width(4.dp))
             RoundButton(R.drawable.ic_mic, "Hangrögzítés", captureIntent(context), size = 48)
         }
     }

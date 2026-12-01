@@ -76,6 +76,8 @@ fun ItemEditor(
     timerRunning: Boolean = false,
     /** Null: no timer (new item, idea, capture). */
     onTimer: (() -> Unit)? = null,
+    /** Turn this todo into a habit (null: not offered). */
+    onMakeHabit: (() -> Unit)? = null,
 ) {
     var item by remember { mutableStateOf(initial) }
     var picker by remember { mutableStateOf<Picker?>(null) }
@@ -189,6 +191,7 @@ fun ItemEditor(
             )
         }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                if (onMakeHabit != null) TextButton(onClick = onMakeHabit) { Text("Legyen szokás") }
                 if (onDelete != null) TextButton(onClick = onDelete) { Text("Törlés") }
                 Button(
                     onClick = {

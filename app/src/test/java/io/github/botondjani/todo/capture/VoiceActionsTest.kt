@@ -38,4 +38,27 @@ class VoiceActionsTest {
         assertTrue(w.work.on)
         assertEquals("8:00–16:00", settingSummary(w, "work"))
     }
+
+    private val items = listOf(
+        io.github.botondjani.todo.data.Item(id = 1, title = "Fogorvos"),
+        io.github.botondjani.todo.data.Item(id = 2, title = "Óraterv kinyomtatása Panninak"),
+    )
+    private fun ai(kind: String, id: Long? = null, title: String? = null, habit: io.github.botondjani.todo.ai.HabitSpec? = null) =
+        io.github.botondjani.todo.ai.AiItem(kind, io.github.botondjani.todo.ai.AiResult(null, null, null, null, null, null), null, id, title, habit)
+
+    @Test fun targetByIdOrByTitle() {
+        assertEquals(1L, resolveTarget(ai("delete", 1, "Fogorvos"), items, { it.id }, { it.title })?.id)
+        assertEquals(2L, resolveTarget(ai("delete", 99, "óraterv kinyomtatása"), items, { it.id }, { it.title })?.id) // made-up id
+        assertEquals(2L, resolveTarget(ai("delete", 1, "Óraterv Panninak"), items, { it.id }, { it.title })?.id) // id points elsewhere
+        assertNull(resolveTarget(ai("delete", null, "Bevásárlás"), items, { it.id }, { it.title }))
+    }
+
+    @Test fun habitFrequency() {
+        val weekly = habitFrom(ai("habit", habit = io.github.botondjani.todo.ai.HabitSpec("weekly", 3, emptyList())), "Futás", null)
+        assertEquals(io.github.botondjani.todo.data.Frequency.WEEKLY, weekly.frequency)
+        assertEquals(3, weekly.timesPerWeek)
+        val days = habitFrom(ai("habit", habit = io.github.botondjani.todo.ai.HabitSpec("days", null, listOf(1, 3))), "Úszás", null)
+        assertEquals(0b101, days.days)
+        assertEquals(io.github.botondjani.todo.data.Frequency.DAILY, habitFrom(ai("habit"), "Olvasás", null).frequency)
+    }
 }

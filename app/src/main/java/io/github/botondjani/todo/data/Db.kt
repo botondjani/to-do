@@ -91,6 +91,9 @@ interface AppDao {
     @Upsert
     suspend fun upsert(habit: Habit)
 
+    @Insert
+    suspend fun insert(habit: Habit): Long
+
     @Transaction
     suspend fun delete(habit: Habit) {
         deleteLogs(habit.id)

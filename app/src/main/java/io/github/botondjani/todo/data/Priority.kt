@@ -1,20 +1,28 @@
 package io.github.botondjani.todo.data
 
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
-/** The user's priority raised as the deadline nears: ≤3 days +1, ≤1 day +2, overdue 5. Max 5. */
-fun displayedPriority(item: Item, now: LocalDateTime): Int {
-    val date = item.deadlineDate ?: return item.priority
+/**
+ * Dynamic priority: the user's priority, raised by deadline pressure (never lowered).
+ * The day before the deadline at least 3; on the day 4, from noon (or 3 hours before a set time) 5; overdue 5.
+ */
+fun displayedPriority(item: Item, now: LocalDateTime): Int = maxOf(item.priority, deadlinePressure(item, now))
+
+private fun deadlinePressure(item: Item, now: LocalDateTime): Int {
+    val date = item.deadlineDate ?: return 1
     if (isOverdue(item, now)) return 5
-    val days = ChronoUnit.DAYS.between(now.toLocalDate(), date)
-    val boost = when {
-        days <= 1 -> 2
-        days <= 3 -> 1
-        else -> 0
+    return when (ChronoUnit.DAYS.between(now.toLocalDate(), date)) {
+        0L -> {
+            val time = item.deadlineTime
+            val close = if (time == null) now.toLocalTime() >= LocalTime.NOON else Duration.between(now, date.atTime(time)).toMinutes() <= 180
+            if (close) 5 else 4
+        }
+        1L -> 3
+        else -> 1
     }
-    return minOf(item.priority + boost, 5)
 }
 
 fun isOverdue(item: Item, now: LocalDateTime): Boolean {

@@ -56,6 +56,13 @@ class WidgetRenderTest {
         render(NextWidget(), DpSize(300.dp, 70.dp), "next")
     }
 
+    /** The tick on the widget really finishes the todo. */
+    @Test fun tickFromWidget() = runBlocking {
+        val id = app.db.dao().insert(Item(title = "x", deadlineDate = LocalDate.now()))
+        DoneAction().onAction(app, object : androidx.glance.GlanceId {}, androidx.glance.action.actionParametersOf(ItemKey to id))
+        org.junit.Assert.assertEquals(io.github.botondjani.todo.data.ItemStatus.DONE, app.db.dao().item(id)?.status)
+    }
+
     @Test fun mic() {
         render(CaptureWidget(), DpSize(80.dp, 80.dp), "mic")
     }

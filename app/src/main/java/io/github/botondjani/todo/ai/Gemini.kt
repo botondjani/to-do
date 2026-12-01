@@ -7,6 +7,7 @@ import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.Passage
+import io.github.botondjani.todo.data.stems
 import io.github.botondjani.todo.notify.NotifySettings
 import io.github.botondjani.todo.notify.QuietHours
 import org.json.JSONArray
@@ -150,7 +151,18 @@ fun callGemini(key: String, model: String, prompt: String): AiResult = parseResp
  * One thing said: a new todo / idea / "ne hagyd otthon" item (checklist: the morning in deadlineDate),
  * or something done to existing data ([targetId]): edit, done, delete (todos, ideas), habit_done, checklist_delete.
  */
-data class AiItem(val kind: String, val result: AiResult, val remindAt: LocalDateTime?, val targetId: Long? = null)
+data class AiItem(
+    val kind: String,
+    val result: AiResult,
+    val remindAt: LocalDateTime?,
+    val targetId: Long? = null,
+    /** The target's title as Gemini read it from the list: a check on (and a fallback for) [targetId]. */
+    val targetTitle: String? = null,
+    val habit: HabitSpec? = null,
+)
+
+/** "habit": how often. [days]: 1 = Monday. */
+data class HabitSpec(val frequency: String, val timesPerWeek: Int?, val days: List<Int>)
 
 /**
  * A spoken settings change ("kapcsold ki az esti értesítést"). [name]: mute, night, work, evening, review, checklist.
@@ -168,11 +180,19 @@ data class SettingChange(
 /** What a recording asked for; [reply] answers a question ("mi van holnap?"). */
 data class VoiceAnswer(val transcript: String, val items: List<AiItem>, val reply: String?, val settings: List<SettingChange> = emptyList())
 
+/** Asked by name, so a close match will do ("otthoni" → Otthon). */
+fun findCategory(name: String?, categories: List<Category>): Category? {
+    if (name.isNullOrBlank()) return null
+    categories.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }?.let { return it }
+    val wanted = stems(name)
+    return categories.firstOrNull { (stems(it.name) intersect wanted).isNotEmpty() }
+}
+
 /** An "edit" overrides only what was said; a new time replaces the old one (deadline and appointment exclude each other). */
 fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     var out = item
     result.title?.let { out = out.copy(title = it) }
-    categories.firstOrNull { it.name.equals(result.category, ignoreCase = true) }?.let { out = out.copy(categoryId = it.id) }
+    findCategory(result.category, categories)?.let { out = out.copy(categoryId = it.id) }
     result.priority?.let { out = out.copy(priority = it) }
     if (result.scheduledAt != null) {
         out = out.copy(scheduledAt = result.scheduledAt, deadlineDate = null, deadlineTime = null)
@@ -182,7 +202,7 @@ fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     return out
 }
 
-val VOICE_KINDS = listOf("todo", "idea", "checklist", "edit", "done", "delete", "habit_done", "checklist_delete", "knowledge")
+val VOICE_KINDS = listOf("todo", "idea", "checklist", "edit", "done", "delete", "habit", "habit_done", "checklist_delete", "knowledge")
 val SETTING_NAMES = listOf("mute", "night", "work", "evening", "review", "checklist")
 
 private val settingSchema: JSONObject = JSONObject()
@@ -205,6 +225,10 @@ private val audioSchema: JSONObject = run {
         .put("kind", JSONObject().put("type", "string").put("enum", JSONArray(VOICE_KINDS)))
         .put("title", nullable("string"))
         .put("target_id", nullable("integer"))
+        .put("target_title", nullable("string"))
+        .put("habit_frequency", nullable("string").put("description", "daily | weekly | days"))
+        .put("times_per_week", nullable("integer"))
+        .put("days", JSONObject().put("type", "array").put("items", JSONObject().put("type", "integer")).put("description", "1 = hétfő … 7 = vasárnap"))
         .put("remind_at", nullable("string").put("description", "YYYY-MM-DDTHH:MM"))
     item.put("required", JSONArray().put("kind"))
     JSONObject()
@@ -254,11 +278,21 @@ private fun voiceRules(source: String) = """
       vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date annak a
       reggelnek a dátuma, a többi időmező null.
     - remind_at: ha emlékeztetőt kérek, vagy egy teendőhöz reggeli emlékeztető illik, annak időpontja (pl. holnap 07:30), különben null.
-    Meglévők (target_id a fenti listák id-ja):
-    - "edit": teendő vagy ötlet módosítása („az óratervnek adj holnapi határidőt és tedd a Suli kategóriába”, „az előzőt tedd
-      fontosra”). Csak a változó mezőket add meg, a többi null; title csak ha átnevezem. remind_at, ha emlékeztetőt kérek rá.
+    Meglévők: target_id a fenti listák id-ja, target_title az elem címe pontosan úgy, ahogy a listában áll.
+    FONTOS: ha egy meglévő elemről beszélek (átsorolás, törlés, prioritás, határidő, kész), SOHA ne hozz létre új "todo"-t
+    (pl. „X törlése” vagy „X áthelyezése” címmel) – azt a meglévőt módosítsd.
+    - "edit": teendő vagy ötlet módosítása. Csak a változó mezőket add meg, a többi null; title csak ha átnevezem.
+      remind_at, ha emlékeztetőt kérek rá. Példák:
+      „a fogorvost tedd át az Otthon kategóriába” → {"kind":"edit","target_id":12,"target_title":"Fogorvos","category":"Otthon"}
+      „az emailek legyenek ötös prioritásúak / sürgősek” → {"kind":"edit","target_id":7,"target_title":"Emailek kiküldése","priority":5}
+      „a számla ráér, legyen kettes” → {"kind":"edit",…,"priority":2}
+      „az óratervnek legkésőbb holnap legyen a határideje” → {"kind":"edit",…,"deadline_date":"<holnap>"}
     - "done": teendő kész („a számlát befizettem”, „pipáld ki a…”).
-    - "delete": teendő vagy ötlet törlése („töröld a…”, „mégse kell a…”).
+    - "delete": teendő vagy ötlet törlése („töröld a fogorvost”, „a futócipő mégse kell”, „vedd ki a listáról”)
+      → {"kind":"delete","target_id":…,"target_title":"…"}
+    - "habit": új szokás („minden nap edzeni akarok”, „a futás legyen szokás, heti háromszor”): title, habit_frequency
+      (daily / weekly = heti N-szer, times_per_week / days = adott napokon, days). Ha egy meglévő teendőből lesz szokás,
+      target_id és target_title is (a teendőt törlöm).
     - "habit_done": szokás ma megvolt („ma edzettem”) – target_id a szokás id-ja.
     - "checklist_delete": elem törlése a reggeli listáról – target_id a lista-elem id-ja.
     - "knowledge": ha azt kérem, hogy jegyezz meg / ments a tudásba valamit („jegyezd meg, hogy Bence a kollégám”): title a
@@ -312,7 +346,30 @@ fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String):
         .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(audio).put(JSONObject().put("text", prompt)))))
         .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", audioSchema))
         .toString()
-    return parseAudioAnswer(answerText(post(key, model, body)))
+    return parseAudioAnswer(answerText(postVoice(key, model, body)))
+}
+
+/**
+ * Understanding commands about existing things (move, delete, re-prioritise) needs more than Flash-Lite:
+ * on automatic model choice voice tries Flash first, and falls back to the usual models on any failure (missing, quota).
+ */
+val VOICE_MODELS = listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash")
+
+private var voiceModel: String? = null
+
+/** None of [VOICE_MODELS] exists for this key: don't ask again until the app restarts. */
+private var noVoiceModel = false
+
+private fun postVoice(key: String, configured: String, body: String): String {
+    if (normalizeModel(configured) == null && !noVoiceModel) {
+        runCatching {
+            firstAvailable(listOfNotNull(voiceModel) + VOICE_MODELS) { request(key, URL("$API/models/$it:generateContent"), body) }
+        }.onSuccess { (model, answer) ->
+            voiceModel = model
+            return answer
+        }.onFailure { if (it is AiRejected) noVoiceModel = true }
+    }
+    return post(key, configured, body)
 }
 
 /** One-time, at import: the text of a PDF for "Tudás" (later only matching passages are sent). */
@@ -327,7 +384,7 @@ fun pdfText(key: String, model: String, pdf: ByteArray): String {
 
 /** The structuring step after [transcribe]: same answer as [callGeminiAudio], from text. */
 fun callGeminiVoiceText(key: String, model: String, prompt: String): VoiceAnswer =
-    parseAudioAnswer(answerText(post(key, model, requestBody(prompt, audioSchema))))
+    parseAudioAnswer(answerText(postVoice(key, model, requestBody(prompt, audioSchema))))
 
 /** Google's speech-to-text model: hears Hungarian (and names) better than the general models. */
 const val TRANSCRIBE_MODEL = "gemini-3.5-transcribe"
@@ -372,6 +429,14 @@ fun parseAudioAnswer(text: String): VoiceAnswer {
                 remindAt = obj.optString("remind_at").takeIf { obj.has("remind_at") && !obj.isNull("remind_at") }
                     ?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
                 targetId = if (obj.has("target_id") && !obj.isNull("target_id")) obj.optLong("target_id") else null,
+                targetTitle = obj.optString("target_title").takeIf { obj.has("target_title") && !obj.isNull("target_title") && it.isNotBlank() },
+                habit = obj.optString("habit_frequency").takeIf { obj.has("habit_frequency") && !obj.isNull("habit_frequency") }?.let { frequency ->
+                    HabitSpec(
+                        frequency,
+                        if (obj.has("times_per_week") && !obj.isNull("times_per_week")) obj.optInt("times_per_week") else null,
+                        obj.optJSONArray("days")?.let { a -> (0 until a.length()).map { a.optInt(it) }.filter { it in 1..7 } }.orEmpty(),
+                    )
+                },
             )
         },
         reply = json.optString("reply").takeIf { json.has("reply") && !json.isNull("reply") && it.isNotBlank() }?.trim(),

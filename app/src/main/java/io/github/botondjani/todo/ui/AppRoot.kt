@@ -159,6 +159,8 @@ fun AppRoot(
     var editing by remember { mutableStateOf<Item?>(null) }
     var editingCategory by remember { mutableStateOf<Category?>(null) }
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
+    /** The todo being turned into [editingHabit]: deleted once the habit is saved. */
+    var habitFrom by remember { mutableStateOf<Item?>(null) }
     var openGoalId by rememberSaveable { mutableStateOf<Long?>(null) }
     val openGoal = goals?.firstOrNull { it.id == openGoalId }.takeIf { screen == Screen.GOALS }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
@@ -545,6 +547,15 @@ fun AppRoot(
                 null
             },
             onDismiss = { editing = null },
+            onMakeHabit = if (item.id != 0L && item.type == ItemType.TODO) {
+                {
+                    habitFrom = item
+                    editingHabit = Habit(title = item.title, categoryId = item.categoryId)
+                    editing = null
+                }
+            } else {
+                null
+            },
             measuredSeconds = itemTimes.firstOrNull { it.itemId == item.id }?.seconds ?: 0,
             timerRunning = running?.itemId == item.id && item.id != 0L,
             onTimer = if (item.id != 0L && item.type == ItemType.TODO) {
@@ -562,6 +573,12 @@ fun AppRoot(
             onSave = {
                 write { upsert(it) }
                 editingHabit = null
+                // A todo turned into this habit goes away (undo brings it back).
+                habitFrom?.let { item ->
+                    app.scope.launch { app.deleteItem(item) }
+                    undoable("Szokás lett belőle.") { upsert(item.copy(calendarEventId = null)) }
+                }
+                habitFrom = null
             },
             onDelete = if (habit.id != 0L) {
                 {
@@ -571,7 +588,10 @@ fun AppRoot(
             } else {
                 null
             },
-            onDismiss = { editingHabit = null },
+            onDismiss = {
+                editingHabit = null
+                habitFrom = null
+            },
         )
     }
 

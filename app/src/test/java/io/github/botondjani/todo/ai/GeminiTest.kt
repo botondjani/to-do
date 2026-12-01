@@ -159,6 +159,22 @@ class GeminiTest {
         assertTrue(p.contains("Dokumentumaim a tudásban: Órarend") && p.contains("Panni órái kedden.") && p.contains("esti emlékeztető 22:00"))
     }
 
+    @Test fun habitAndTargetTitle() {
+        val answer = parseAudioAnswer(
+            """{"transcript":"a futás legyen szokás heti háromszor","items":[{"kind":"habit","title":"Futás","target_id":4,
+               "target_title":"Futás","habit_frequency":"weekly","times_per_week":3,"days":[]}]}""",
+        )
+        val item = answer.items.single()
+        assertEquals("Futás", item.targetTitle)
+        assertEquals(HabitSpec("weekly", 3, emptyList()), item.habit)
+    }
+
+    @Test fun categoryByCloseName() {
+        assertEquals(1L, findCategory("otthoni", categories)?.id)
+        assertEquals(2L, findCategory("startupok", categories)?.id)
+        assertNull(findCategory("Munka", categories))
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

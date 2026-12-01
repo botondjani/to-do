@@ -7,6 +7,9 @@ import io.github.botondjani.todo.ai.VoiceAnswer
 import io.github.botondjani.todo.ai.VoiceData
 import io.github.botondjani.todo.ai.applyEdit
 import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.data.Frequency
+import io.github.botondjani.todo.data.Habit
+import io.github.botondjani.todo.data.stems
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemStatus
 import io.github.botondjani.todo.notify.NotifySettings
@@ -27,7 +30,50 @@ val CHANGE_KINDS = setOf("edit", "done", "delete", "habit_done", "checklist_dele
 
 /** Applies what was said about existing data, settings and "Tudás", at once. Ids Gemini made up are skipped. */
 suspend fun applyChanges(app: App, answer: VoiceAnswer, data: VoiceData, categories: List<Category>, names: List<String>): List<Change> =
-    itemChanges(app, answer.items, data, categories, names) + settingChanges(app, answer.settings) + knowledgeChanges(app, answer.items)
+    itemChanges(app, answer.items, data, categories, names) + habitChanges(app, answer.items, data, categories, names) +
+        settingChanges(app, answer.settings) + knowledgeChanges(app, answer.items)
+
+/** By id, checked against the title Gemini read off the list; by title alone when the id is missing or points elsewhere. */
+fun <T> resolveTarget(ai: AiItem, candidates: List<T>, id: (T) -> Long, title: (T) -> String): T? {
+    val byId = candidates.firstOrNull { id(it) == ai.targetId }
+    val wanted = ai.targetTitle?.let(::stems).orEmpty()
+    if (wanted.isEmpty()) return byId
+    fun score(t: T) = (stems(title(t)) intersect wanted).size.toDouble() / wanted.size
+    if (byId != null && score(byId) > 0) return byId
+    return candidates.maxByOrNull(::score)?.takeIf { score(it) >= 0.5 } ?: byId
+}
+
+/** A new habit, or a todo turned into one (the todo goes; undo brings it back). */
+private suspend fun habitChanges(app: App, said: List<AiItem>, data: VoiceData, categories: List<Category>, names: List<String>): List<Change> {
+    val dao = app.db.dao()
+    return said.filter { it.kind == "habit" }.mapNotNull { ai ->
+        val from = if (ai.targetId != null || ai.targetTitle != null) resolveTarget(ai, data.items, { it.id }, { it.title }) else null
+        val title = ai.result.title?.let { tidyTitle(it, names) } ?: from?.title ?: return@mapNotNull null
+        val habit = habitFrom(ai, title, categories.firstOrNull { it.name.equals(ai.result.category, ignoreCase = true) }?.id ?: from?.categoryId)
+        val id = dao.insert(habit)
+        from?.let { app.deleteItem(it) }
+        Change(title, if (from != null) "Szokás lett belőle" else "Új szokás") {
+            dao.delete(habit.copy(id = id))
+            from?.let { dao.upsert(it.copy(calendarEventId = null)) }
+        }
+    }
+}
+
+fun habitFrom(ai: AiItem, title: String, categoryId: Long?): Habit {
+    val spec = ai.habit
+    val days = spec?.days.orEmpty().fold(0) { bits, day -> bits or (1 shl (day - 1)) }
+    return Habit(
+        title = title,
+        categoryId = categoryId,
+        frequency = when {
+            spec?.frequency == "weekly" -> Frequency.WEEKLY
+            spec?.frequency == "days" && days != 0 -> Frequency.DAYS
+            else -> Frequency.DAILY
+        },
+        timesPerWeek = spec?.timesPerWeek?.coerceIn(1, 7) ?: 3,
+        days = days,
+    )
+}
 
 private suspend fun knowledgeChanges(app: App, said: List<AiItem>): List<Change> {
     val facts = said.filter { it.kind == "knowledge" }.mapNotNull { it.result.title?.trim()?.takeIf(String::isNotEmpty) }
@@ -95,22 +141,22 @@ private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, c
     val dao = app.db.dao()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
-    return said.filter { it.kind in CHANGE_KINDS }.distinctBy { it.kind to it.targetId }.mapNotNull { ai ->
+    return said.filter { it.kind in CHANGE_KINDS }.distinctBy { it.kind to (it.targetId ?: it.targetTitle) }.mapNotNull { ai ->
         when (ai.kind) {
             "habit_done" -> {
-                val habit = data.habits.firstOrNull { it.id == ai.targetId } ?: return@mapNotNull null
+                val habit = resolveTarget(ai, data.habits, { it.id }, { it.title }) ?: return@mapNotNull null
                 val doneToday = dao.habitLogs().first().any { it.habitId == habit.id && it.date == today }
                 if (doneToday) return@mapNotNull Change(habit.title, "Ma már megvolt") {}
                 dao.toggleHabit(habit.id, today)
                 Change(habit.title, "Szokás kipipálva") { dao.toggleHabit(habit.id, today) }
             }
             "checklist_delete" -> {
-                val check = data.checklist.firstOrNull { it.id == ai.targetId } ?: return@mapNotNull null
+                val check = resolveTarget(ai, data.checklist, { it.id }, { it.title }) ?: return@mapNotNull null
                 dao.delete(check)
                 Change(check.title, "Törölve a reggeli listáról") { dao.insert(check) }
             }
             else -> {
-                val before = data.items.firstOrNull { it.id == ai.targetId } ?: return@mapNotNull null
+                val before = resolveTarget(ai, data.items, { it.id }, { it.title }) ?: return@mapNotNull null
                 when (ai.kind) {
                     "delete" -> {
                         app.deleteItem(before)
