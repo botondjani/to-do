@@ -63,6 +63,12 @@ class WidgetRenderTest {
         org.junit.Assert.assertEquals(io.github.botondjani.todo.data.ItemStatus.DONE, app.db.dao().item(id)?.status)
     }
 
+    /** Nothing left for today: tomorrow morning's list shows up. */
+    @Test fun tomorrowChecklist() {
+        runBlocking { app.db.dao().insert(io.github.botondjani.todo.data.ChecklistItem(title = "Óraterv", date = LocalDate.now().plusDays(1))) }
+        render(NextWidget(), DpSize(300.dp, 70.dp), "next-tomorrow")
+    }
+
     @Test fun mic() {
         render(CaptureWidget(), DpSize(80.dp, 80.dp), "mic")
     }

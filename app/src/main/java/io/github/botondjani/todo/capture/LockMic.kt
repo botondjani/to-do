@@ -27,7 +27,10 @@ object LockMic {
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
+                // Up as the screen goes dark (the lock follows); when it lights up again, only if it is really locked
+                // (Smart Lock or the lock delay can leave it open, and then no USER_PRESENT comes).
                 Intent.ACTION_SCREEN_OFF -> if (enabled) post(context)
+                Intent.ACTION_SCREEN_ON -> if (enabled && locked(context)) post(context) else cancel(context)
                 Intent.ACTION_USER_PRESENT -> cancel(context)
             }
         }
@@ -51,15 +54,21 @@ object LockMic {
         val app = context.applicationContext
         enabled = on
         if (on && !listening) {
-            val filter = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT) }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }
             ContextCompat.registerReceiver(app, screen, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             listening = true
         } else if (!on && listening) {
             app.unregisterReceiver(screen)
             listening = false
         }
-        if (on && app.getSystemService(KeyguardManager::class.java).isKeyguardLocked) post(app) else cancel(app)
+        if (on && locked(app)) post(app) else cancel(app)
     }
+
+    private fun locked(context: Context) = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
     private fun cancel(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ID)
 
@@ -68,7 +77,7 @@ object LockMic {
             context, 0, Intent(context, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_mic)
+            .setSmallIcon(R.drawable.ic_launcher_foreground) // the app's tick, like its other notifications
             .setContentTitle("Mondd be, mit kell tenni")
             .setContentText("Koppints a hangrögzítéshez.")
             .setContentIntent(capture)

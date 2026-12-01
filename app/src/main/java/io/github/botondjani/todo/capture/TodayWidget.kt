@@ -53,6 +53,7 @@ import io.github.botondjani.todo.data.ChecklistTick
 import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemStatus
+import io.github.botondjani.todo.data.checklistFor
 import io.github.botondjani.todo.data.checklistOpen
 import io.github.botondjani.todo.data.displayedPriority
 import io.github.botondjani.todo.data.dueToday
@@ -81,6 +82,8 @@ private class WidgetData(
     val todos: List<Item>,
     val habits: List<Pair<Habit, Boolean>>,
     val checklist: List<ChecklistItem>,
+    /** Nothing left for today: what tomorrow morning's "ne hagyd otthon" list holds. */
+    val tomorrowChecklist: List<ChecklistItem>,
     val categories: Map<Long, Category>,
     val done: List<Item>,
 )
@@ -95,11 +98,14 @@ private suspend fun load(context: Context): WidgetData {
         val done = logs.filter { it.habitId == habit.id }.map { it.date }.toSet()
         (habit to (today in done)).takeIf { habit.dueToday(done, today) || today in done }
     }
+    val todos = dao.openTodosNow().filter { isForToday(it, now) }.sortedForDisplay(now)
+    val checklistItems = dao.checklistItems().first()
     return WidgetData(
         now = now,
-        todos = dao.openTodosNow().filter { isForToday(it, now) }.sortedForDisplay(now),
+        todos = todos,
         habits = habits,
-        checklist = checklistOpen(now, app.settings.current().checklistTime, dao.checklistItems().first(), dao.checklistTicks().first()),
+        checklist = checklistOpen(now, app.settings.current().checklistTime, checklistItems, dao.checklistTicks().first()),
+        tomorrowChecklist = if (todos.isEmpty()) checklistFor(today.plusDays(1), checklistItems) else emptyList(),
         categories = dao.categories().first().associateBy { it.id },
         done = dao.doneSinceNow(today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()),
     )
@@ -192,7 +198,19 @@ class TodayWidget : GlanceAppWidget() {
                         }
                     }
                 }
-                if (data.todos.isEmpty() && data.habits.isEmpty() && data.checklist.isEmpty() && data.done.isEmpty()) {
+                if (data.tomorrowChecklist.isNotEmpty()) {
+                    item {
+                        Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                            Column(GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(GlanceTheme.colors.surfaceVariant).padding(10.dp)) {
+                                Text("Holnap reggel ne felejtsd", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
+                                data.tomorrowChecklist.forEach { item ->
+                                    Text("• ${item.title}", maxLines = 1, modifier = GlanceModifier.padding(top = 4.dp), style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurfaceVariant))
+                                }
+                            }
+                        }
+                    }
+                }
+                if (data.todos.isEmpty() && data.habits.isEmpty() && data.checklist.isEmpty() && data.done.isEmpty() && data.tomorrowChecklist.isEmpty()) {
                     item { Text("Nincs mára teendő. Élvezd.", style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurfaceVariant)) }
                 }
                 items(data.todos, itemId = { it.id }) { item ->
@@ -269,6 +287,7 @@ class NextWidget : GlanceAppWidget() {
                 Text(
                     when {
                         data.checklist.isNotEmpty() -> "Ne hagyd otthon: ${data.checklist.joinToString(", ") { it.title }}"
+                        data.tomorrowChecklist.isNotEmpty() -> "Holnap reggel: ${data.tomorrowChecklist.joinToString(", ") { it.title }}"
                         rest > 0 -> "+$rest még mára"
                         next != null -> meta(next, data).ifEmpty { "Ez az utolsó mára" }
                         else -> "Élvezd."
