@@ -37,6 +37,7 @@ private object Keys {
     val reviewOn = booleanPreferencesKey("review_on")
     val lastEvening = longPreferencesKey("last_evening")
     val knowledge = stringPreferencesKey("knowledge")
+    val lockMic = booleanPreferencesKey("lock_mic")
     val geminiKey = stringPreferencesKey("gemini_key") // encrypted, see Secret
     val geminiModel = stringPreferencesKey("gemini_model")
     fun on(name: String) = booleanPreferencesKey("${name}_on")
@@ -67,6 +68,13 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setKnowledge(text: String) {
         context.dataStore.edit { it[Keys.knowledge] = text.trim() }
+    }
+
+    /** Mic notification on the lock screen. */
+    val lockMic: Flow<Boolean> = context.dataStore.data.map { it[Keys.lockMic] ?: false }
+
+    suspend fun setLockMic(on: Boolean) {
+        context.dataStore.edit { it[Keys.lockMic] = on }
     }
 
     /** Gemini API key (decrypted), null if not set. */

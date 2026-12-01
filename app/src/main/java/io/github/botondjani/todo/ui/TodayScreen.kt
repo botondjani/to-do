@@ -8,35 +8,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.botondjani.todo.App
-import io.github.botondjani.todo.calendar.CalendarSync
 import io.github.botondjani.todo.data.Category
-import io.github.botondjani.todo.data.DEFAULT_MINUTES
 import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.dueToday
 import java.time.LocalDate
-import io.github.botondjani.todo.data.Suggestion
-import io.github.botondjani.todo.data.suggest
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
-import java.time.LocalTime
 
 private const val EMPTY = "Ma nincs teendő. Élvezd."
 
-/** Today's and overdue todos, then up to 3 suggestions that fit today's free calendar time. No notification. */
+/** Today's and overdue todos first, then the rest; finished ones at the bottom. */
 @Composable
 fun TodayScreen(
     today: List<Item>?,
-    all: List<Item>,
     categories: List<Category>,
     now: LocalDateTime,
     onClick: (Item) -> Unit,
@@ -67,23 +54,10 @@ fun TodayScreen(
     onHabitToggle: (Habit) -> Unit,
     onHabitTimer: (Habit) -> Unit,
 ) {
-    val context = LocalContext.current
-    val app = context.applicationContext as App
-    val settings by remember { app.settings.notify }.collectAsStateWithLifecycle(null)
-    val suggestions by produceState(emptyList<Suggestion>(), all, settings) {
-        val s = settings ?: return@produceState
-        value = withContext(Dispatchers.IO) {
-            val at = LocalDateTime.now()
-            val dayEnd = at.toLocalDate().atTime(s.night.takeIf { it.on }?.start ?: LocalTime.of(22, 0))
-            if (dayEnd <= at) emptyList() else suggest(all, CalendarSync.busyToday(context, at.toLocalDate()), at, dayEnd)
-        }
-    }
     if (today == null) return
-    // When tomorrow's list is shown, its items aren't suggested again.
-    val suggested = if (today.isEmpty()) suggestions.filter { s -> tomorrow.none { it.id == s.item.id } } else suggestions
     val date = now.toLocalDate()
     val todayHabits = habits.filter { val done = habitDone[it.id].orEmpty(); it.dueToday(done, date) || date in done }
-    if (today.isEmpty() && suggested.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty() && tomorrowChecklist.isEmpty() && unsorted.isEmpty() && tomorrow.isEmpty() && others.isEmpty()) {
+    if (today.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty() && tomorrowChecklist.isEmpty() && unsorted.isEmpty() && tomorrow.isEmpty() && others.isEmpty()) {
         EmptyState(EMPTY)
         return
     }
@@ -133,16 +107,7 @@ fun TodayScreen(
                 )
             }
         }
-        if (suggested.isNotEmpty()) {
-            item(key = "suggestions") { SectionTitle("Ma jól megcsinálható") }
-            items(suggested, key = { "s${it.item.id}" }) { s ->
-                ItemRow(
-                    s.item, byId[s.item.categoryId], now, { onClick(s.item) }, { onDone(s.item) }, Modifier.animateItem(),
-                    hint = "${timeLabel(s.from.toLocalTime())}–${timeLabel(s.to.toLocalTime())} szabad · ≈${s.item.durationMinutes ?: DEFAULT_MINUTES} p",
-                )
-            }
-        }
-        val shown = suggested.map { it.item.id }.toSet() + if (today.isEmpty()) tomorrow.map { it.id } else emptyList()
+        val shown = if (today.isEmpty()) tomorrow.map { it.id }.toSet() else emptySet()
         val rest = others.filter { it.id !in shown }
         if (rest.isNotEmpty()) {
             item(key = "others") { SectionTitle("Többi teendő (${rest.size})") }

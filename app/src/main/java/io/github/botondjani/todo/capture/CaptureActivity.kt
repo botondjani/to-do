@@ -162,7 +162,22 @@ private fun CaptureScreen(onClose: () -> Unit) {
         onRetry = { attempt++ },
         onType = { state = CaptureState.Editing(Item()) },
         onFinish = { stopRequested = true },
-        onEdit = { (saved?.items?.firstOrNull() ?: saved?.changes?.firstNotNullOfOrNull { it.edited })?.let { state = CaptureState.Editing(it) } },
+        onEdit = {
+            (saved?.items?.firstOrNull() ?: saved?.changes?.firstNotNullOfOrNull { it.edited })?.let { item ->
+                // Over the lock screen: editing (which shows categories, places…) only after unlocking.
+                val activity = context as? android.app.Activity
+                val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+                if (activity != null && keyguard.isKeyguardLocked) {
+                    keyguard.requestDismissKeyguard(activity, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+                        override fun onDismissSucceeded() {
+                            state = CaptureState.Editing(item)
+                        }
+                    })
+                } else {
+                    state = CaptureState.Editing(item)
+                }
+            }
+        },
         onDiscard = {
             saved?.let { s -> app.scope.launch { Voice.discard(app, s) } }
             onClose()

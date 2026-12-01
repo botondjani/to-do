@@ -55,7 +55,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Widgetek:** Ma (nagy, görgethető: reggeli lista, mai teendők színsávval, szokások, mind pipálható, mikrofon és „+” felül), Következő (3×1: legfontosabb mai teendő + mikrofon), Mikrofon (1×1). A korábbi „nem tölt be / gombok nem mennek / nem frissül” oka: R8 full mode kiszedte a reflexióval hívott konstruktorokat (Glance ActionCallback, WorkManager InputMerger) és átnevezte a widget-osztályokat → `proguard-rules.pro`.
 - **Ma kész:** a ma befejezett teendők a Ma nézet és a nagy widget alján látszanak, onnan visszanyithatók.
 - **Gemini hangfelvétel:** a beszédküszöb a háttérzajhoz igazodik (első 300 ms), MIC forrás (erősítéssel); a felvétel mindig a Geminihez megy, csak teljesen néma mikrofonnál áll meg.
-- **Navigáció:** alsó sáv (Ma, Összes, Szokások, Célok, Több); a „Több” csoportosított, ikonos menüt nyit (Napi / Hosszabb távon / Visszanézés / Beállítás), csak azokkal, amik nincsenek alul.
+- **Navigáció:** alsó sáv (Ma, Összes, Szokások, Célok); jobb felső ☰ → jobbról becsúszó, csoportosított menü (Napi / Hosszabb távon / Visszanézés / Beállítás). A menüből nyitott képernyőkön bal felül vissza-nyíl (az utolsó alsó fülre). A menü csak gombbal nyílik (jobb széli húzás ütközne a sor-törléssel).
 - **Ma nézet még:** 22:00 (esti idő) után a holnap reggeli lista; a ma felírt, dátum és kategória nélküli teendők külön részben.
 - **Ma nézet, ha mára nincs több:** „Holnap” rész a holnapi határidős/időpontos teendőkkel, holnap reggeli sürgősség szerint. A mára elvégzettek egysoros, áthúzott sorok.
 - **Törlés:** sort balra húzva, „Visszavonás” snackbarral (Ma, listák); a szerkesztőben is.
@@ -71,6 +71,9 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Hangfeldolgozás a háttérben:** a felvétel után a Gemini-hívás és a mentés az app szintjén (`Voice`, app.scope) fut, a rögzítő képernyő bezárása nem szakítja meg. Ha a képernyő már nincs nyitva, az eredmény értesítésben jön („Mentve: …”, „Visszavonás” gomb).
 - **Ma oldal alján „Többi teendő”:** minden nyitott teendő, ami fent nem látszik (nem mai, nem javaslat, nem a „Holnap” részben), így a hanggal felvett is mindig megtalálható.
 - **Gyorsítás:** a modell-lista lekérése csak akkor, ha egyik ismert Flash-Lite azonosító sem működik (eddig minden indításkor egy plusz kérés volt).
+- **„Ma jól megcsinálható” törölve** (felhasználói kérés): a javaslat-logika és a naptár-foglaltság lekérés is.
+- **Hang eredménye értesítésben:** magas fontosságú csatorna (felülről beúszik); koppintásra egyetlen mentett/módosított teendőnél azt nyitja meg.
+- **Mikrofon a zárolt képernyőn:** bekapcsolható csendes, tartós értesítés mikrofonnal (zárolva is látszik, egy koppintás); a Gyorsbeállítások csempe is megy zárolva. A rögzítő képernyő zárolva is megjelenik, de szerkeszteni csak feloldás után lehet. (Igazi zárolt-képernyő parancsikont harmadik fél appja nem tud.)
 - **Hangfelismerés:** előbb a `gemini-3.5-transcribe` beszédmodell (Interactions API, hu-HU, szó szerinti mód, névlista: tudás-nevek, kategóriák, helyek), utána a szöveget a Flash-Lite értelmezi. Ha a beszédmodell nem érhető el a kulccsal, a Flash-Lite hallgatja meg a felvételt (régi út). A „Kipróbálás” mindkettőt ellenőrzi.
 - **Hangos segítő (csak Gemini-vel):** a promptban a nyitott teendők és ötletek (max. 80, legújabb elöl), a szokások és a reggeli lista, id-vel. Tud: új elem, módosítás (csak a kimondott mezők), kipipálás, törlés, szokás pipálás, reggeli lista elem törlése, és kérdésre rövid választ. Minden azonnal megtörténik; a gyorskártya elhúzása visszavonja. Offline szabályokkal nincs.
 - **Szerkesztő:** alsó lap a képernyő kb. 60%-án, egysoros mezők (címke balra), a gombok fixen alul.

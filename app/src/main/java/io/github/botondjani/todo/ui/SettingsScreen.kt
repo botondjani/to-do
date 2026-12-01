@@ -104,6 +104,14 @@ fun SettingsScreen() {
             FilterChip(mute == LocalDateTime.MAX, onClick = { update { it.copy(muteUntil = LocalDateTime.MAX) } }, label = { Text("Bekapcsolásig") })
         }
 
+        val lockMic by remember { app.settings.lockMic }.collectAsStateWithLifecycle(false)
+        SwitchSection("Mikrofon a zárolt képernyőn", lockMic) { on -> app.scope.launch { app.settings.setLockMic(on) } }
+        Text(
+            "Egy csendes értesítés marad fent mikrofonnal, zárolva is egy koppintás. A Gyorsbeállítások „Hangrögzítés” csempéje is megy zárolva. " +
+                "Zárolva bárki felvehet vele teendőt; szerkeszteni csak feloldás után lehet.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         SwitchSection("Esti emlékeztető", s.eveningOn) { on -> update { it.copy(eveningOn = on) } }
         if (s.eveningOn) {
             Text("Ekkor szólok, ha még van mára teendőd (a csendes órák sem tiltják, csak a némítás):", color = MaterialTheme.colorScheme.onSurfaceVariant)

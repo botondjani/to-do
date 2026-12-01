@@ -43,13 +43,15 @@ object Voice {
     /** The last result, for the notification's undo. */
     @Volatile private var last: CaptureState.Saved? = null
 
-    private const val CHANNEL = "voice"
+    /** High importance: the result pops up from the top like a message (the old "voice" channel was too quiet). */
+    private const val CHANNEL = "voice_result"
     private const val NOTIFICATION_ID = -3
     const val ACTION_UNDO = "io.github.botondjani.todo.VOICE_UNDO"
 
     fun createChannel(context: Context) {
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Hangrögzítés", NotificationManager.IMPORTANCE_DEFAULT))
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.deleteNotificationChannel("voice")
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Hangrögzítés eredménye", NotificationManager.IMPORTANCE_HIGH))
     }
 
     /** Understands [wav] with Gemini and saves the result; Saved or Failed. */
@@ -133,13 +135,17 @@ object Voice {
             is CaptureState.Failed -> "Nem sikerült feldolgozni" to result.message
             else -> return
         }
-        val open = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        // Straight to what was saved or changed, when it's one todo; otherwise the app.
+        val target = (result as? CaptureState.Saved)?.let { s -> (s.items + s.changes.mapNotNull { it.edited }).singleOrNull()?.id }
+        val intent = target?.let { Reminders.openItemIntent(app, it) } ?: Intent(app, MainActivity::class.java)
+        val open = PendingIntent.getActivity(app, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = Notification.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_MESSAGE)
             .setContentIntent(open)
         if (result is CaptureState.Saved && (result.items.isNotEmpty() || result.checklist.isNotEmpty() || result.changes.isNotEmpty())) {
             val undo = PendingIntent.getBroadcast(app, 0, Intent(app, VoiceUndoReceiver::class.java).setAction(ACTION_UNDO), PendingIntent.FLAG_IMMUTABLE)

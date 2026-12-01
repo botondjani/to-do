@@ -9,6 +9,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
+/** Assumed length of a todo without an estimate (calendar events). */
+const val DEFAULT_MINUTES = 30
+
 enum class ItemType { TODO, IDEA }
 
 enum class ItemStatus { OPEN, DONE }

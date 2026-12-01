@@ -7,12 +7,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
-import android.provider.CalendarContract.Instances
 import io.github.botondjani.todo.App
 import io.github.botondjani.todo.data.DEFAULT_MINUTES
 import io.github.botondjani.todo.data.Item
-import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -74,22 +71,6 @@ object CalendarSync {
         if (!granted(context)) return
         context.contentResolver.delete(ContentUris.withAppendedId(Events.CONTENT_URI, eventId), null, null)
     }
-
-    /** Today's timed events from all calendars, as busy ranges. */
-    fun busyToday(context: Context, today: LocalDate): List<ClosedRange<LocalDateTime>> {
-        if (!granted(context)) return emptyList()
-        val zone = ZoneId.systemDefault()
-        val begin = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val projection = arrayOf(Instances.BEGIN, Instances.END)
-        val selection = "${Instances.ALL_DAY} = 0 AND ${Instances.AVAILABILITY} = ${Instances.AVAILABILITY_BUSY}"
-        val uri = Instances.CONTENT_URI.buildUpon().appendPath(begin.toString()).appendPath(end.toString()).build()
-        return context.contentResolver.query(uri, projection, selection, null, null)?.use { c ->
-            generateSequence { if (c.moveToNext()) c.getLong(0) to c.getLong(1) else null }.toList()
-        }.orEmpty().map { (b, e) -> local(b, zone)..local(e, zone) }
-    }
-
-    private fun local(millis: Long, zone: ZoneId) = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone)
 
     private fun eventValues(item: Item, start: LocalDateTime, calendarId: Long): ContentValues {
         val zone = ZoneId.systemDefault()

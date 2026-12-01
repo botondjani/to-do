@@ -8,6 +8,7 @@ import androidx.compose.ui.res.painterResource
 import io.github.botondjani.todo.R
 import io.github.botondjani.todo.capture.CaptureActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
@@ -62,6 +63,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
@@ -147,6 +150,8 @@ fun AppRoot(
     val habitDone = remember(logs) { logs.groupBy { it.habitId }.mapValues { (_, l) -> l.map { it.date }.toSet() } }
 
     var screen by rememberSaveable { mutableStateOf(Screen.TODAY) }
+    /** The bottom tab a secondary screen (from the menu) goes back to. */
+    var lastTab by rememberSaveable { mutableStateOf(Screen.TODAY) }
     var filter by rememberSaveable { mutableStateOf<Long?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var editingCategory by remember { mutableStateOf<Category?>(null) }
@@ -268,17 +273,25 @@ fun AppRoot(
         }
     }
 
-    BackHandler(screen != Screen.TODAY) { screen = Screen.TODAY }
+    BackHandler(screen != Screen.TODAY) { screen = if (screen in bottomScreens) Screen.TODAY else lastTab }
+    BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     BackHandler(openGoal != null) {
         openGoalId = null
         steps = emptyList()
     }
 
     CompositionLocalProvider(LocalPlaces provides places.associateBy { it.id }) {
+    // The menu slides in from the right, where its button is. Swiping only closes it: a swipe from the
+    // right edge would otherwise clash with swipe-to-delete on the rows.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     ModalNavigationDrawer(
         drawerState = drawer,
+        gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            ModalDrawerSheet(Modifier.verticalScroll(rememberScrollState())) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            // Full height, rounded on the side facing the content (it comes from the right).
+            ModalDrawerSheet(drawerShape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Teendők", Modifier.padding(start = 28.dp, top = 20.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
                 val drawerScreens = Screen.entries - bottomScreens.toSet()
                 drawerScreens.forEachIndexed { index, target ->
@@ -308,9 +321,12 @@ fun AppRoot(
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                 }
+                }
+            }
             }
         },
     ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Scaffold(
             topBar = {
                 Column {
@@ -348,6 +364,7 @@ fun AppRoot(
                             if (shareable != null) {
                                 IconButton(onClick = { sharing = shareable }) { Icon(Icons.Default.Share, contentDescription = "Megosztás képként") }
                             }
+                            IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, contentDescription = "Menü") }
                         },
                         navigationIcon = {
                             if (openGoal != null) {
@@ -355,6 +372,8 @@ fun AppRoot(
                                     openGoalId = null
                                     steps = emptyList()
                                 }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza") }
+                            } else if (screen !in bottomScreens) {
+                                IconButton(onClick = { screen = lastTab }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza") }
                             }
                         },
                     )
@@ -395,6 +414,7 @@ fun AppRoot(
                             selected = screen == target,
                             onClick = {
                                 screen = target
+                                lastTab = target
                                 filter = null
                                 openGoalId = null
                             },
@@ -402,12 +422,6 @@ fun AppRoot(
                             label = { Text(target.title) },
                         )
                     }
-                    NavigationBarItem(
-                        selected = screen !in bottomScreens,
-                        onClick = { scope.launch { drawer.open() } },
-                        icon = { Icon(Icons.Default.Menu, contentDescription = "Menü") },
-                        label = { Text(if (screen in bottomScreens) "Több" else screen.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    )
                 }
             },
         ) { padding ->
@@ -426,7 +440,6 @@ fun AppRoot(
                 when (screen) {
                     Screen.TODAY -> TodayScreen(
                         today = sorted?.filter { isForToday(it, now) },
-                        all = sorted.orEmpty() - unsortedToday.toSet(),
                         categories = categories,
                         now = now,
                         onClick = { editing = it },
@@ -514,6 +527,8 @@ fun AppRoot(
                 }
             }
         }
+        }
+    }
     }
 
     editing?.let { item ->

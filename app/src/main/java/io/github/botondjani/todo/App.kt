@@ -31,6 +31,8 @@ class App : Application() {
         Reminders.createChannel(this)
         ChecklistNotifier.createChannel(this)
         io.github.botondjani.todo.capture.Voice.createChannel(this)
+        // The lock-screen mic follows its setting (also after a reboot: the process starts again).
+        scope.launch { settings.lockMic.collect { io.github.botondjani.todo.capture.LockMic.update(this@App, it) } }
         // Any change to todos or notification settings re-arms the alarm.
         scope.launch {
             combine(db.dao().openTodos(), settings.notify, db.dao().checklistItems()) { _, _, _ -> }.collect { Reminders.schedule(this@App) }
