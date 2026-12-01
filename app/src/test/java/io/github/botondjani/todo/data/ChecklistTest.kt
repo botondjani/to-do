@@ -35,4 +35,10 @@ class ChecklistTest {
         assertEquals(monday.atTime(6, 0), nextChecklistAt(monday.atTime(5, 0), six))
         assertEquals(monday.plusDays(1).atTime(6, 0), nextChecklistAt(monday.atTime(6, 0), six))
     }
+
+    @Test fun dailyUntilADay() {
+        val advent = ChecklistItem(id = 9, title = "Adventi kalendárium", daily = true, until = LocalDate.of(2026, 12, 24))
+        assertEquals(listOf(advent), checklistFor(LocalDate.of(2026, 12, 24), listOf(advent)))
+        assertEquals(emptyList<ChecklistItem>(), checklistFor(LocalDate.of(2026, 12, 25), listOf(advent)))
+    }
 }

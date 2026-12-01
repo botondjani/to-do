@@ -126,7 +126,7 @@ fun ChecklistScreen(now: LocalDateTime, onMessage: (String) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(item.title, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        if (item.daily) "Minden nap" else "Csak ${editDate.format(dayName)}",
+                        if (item.daily) "Minden nap" + item.until?.let { " · ${dateLabel(it, today).removeSuffix(".")}-ig" }.orEmpty() else "Csak ${editDate.format(dayName)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

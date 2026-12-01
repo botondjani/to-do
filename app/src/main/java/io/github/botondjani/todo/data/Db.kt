@@ -254,7 +254,7 @@ interface AppDao {
         pruneTicks(today)
     }
 
-    @Query("DELETE FROM checklist_items WHERE daily = 0 AND date < :today")
+    @Query("DELETE FROM checklist_items WHERE (daily = 0 AND date < :today) OR (daily = 1 AND until < :today)")
     suspend fun prunePastItems(today: LocalDate)
 
     @Query("DELETE FROM checklist_ticks WHERE date < :today")
@@ -327,7 +327,7 @@ class Converters {
     @TypeConverter fun toInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
 }
 
-const val DB_VERSION = 11
+const val DB_VERSION = 12
 
 @Database(
     entities = [
@@ -336,7 +336,7 @@ const val DB_VERSION = 11
         KnowledgeDoc::class,
     ],
     version = DB_VERSION,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

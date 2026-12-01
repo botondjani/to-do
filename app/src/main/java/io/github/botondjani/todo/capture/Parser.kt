@@ -24,6 +24,8 @@ data class Parsed(
     val placeId: Long? = null,
     /** "minden reggel", "hétfőnként": weekday bits (see Repeat.kt); [time] is then the daily reminder. */
     val repeatDays: Int = 0,
+    /** "Minden reggel emlékeztess…" without a time or "feladat": a daily item on the morning checklist, not a todo. */
+    val morningList: Boolean = false,
 ) {
     /** A repeating one still needs [startRepeat] (it knows today). */
     fun toItem(): Item {
@@ -74,6 +76,8 @@ private val leadingFillers = setOf(
 )
 private val pmWords = setOf("délután", "este")
 private val dayPartWords = pmWords + setOf("reggel", "délelőtt", "éjjel")
+/** Asking for a standing task ("állandó feladat") makes a repeating todo, not a checklist item. */
+private val taskWords = listOf("feladat", "teendő", "állandó", "ismétlődő")
 private val partTimes = mapOf(
     "reggel" to LocalTime.of(8, 0), "délelőtt" to LocalTime.of(10, 0), "délután" to LocalTime.of(15, 0),
     "este" to LocalTime.of(20, 0), "éjjel" to LocalTime.of(22, 0),
@@ -214,6 +218,7 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: 
         when {
             w == "naponta" || w == "mindennap" || w == "mindennapra" -> { repeatDays = EVERY_DAY; use(i) }
             w.startsWith("hétköznap") -> { repeatDays = WEEKDAYS; use(i) }
+            w == "reggelente" -> { repeatDays = EVERY_DAY; use(i); repeatPart = -1 }
             w.endsWith("nként") && weekdays.any { (stem, _) -> w.startsWith(stem) } ->
                 weekdays.first { (stem, _) -> w.startsWith(stem) }.let { repeatDays = repeatDays or (1 shl (it.second.value - 1)); use(i) }
             w == "minden" && next != null -> {
@@ -310,6 +315,9 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: 
         if (w.endsWith("ig")) until = true
         use(*indices.toIntArray())
     }
+    // Every morning, no time, no "feladat": something to do before leaving → the morning checklist.
+    val morningList = repeatDays == EVERY_DAY && time == null && (repeatPart == -1 || repeatPart?.let { words[it] } == "reggel") &&
+        words.none { w -> taskWords.any { w.startsWith(it) } }
     if (repeatDays != 0) {
         // "minden reggel" without a time: the part of the day decides.
         val part = repeatPart?.takeIf { free(it) }
@@ -333,6 +341,7 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: 
         time = time,
         scheduled = time != null && !until && repeatDays == 0,
         repeatDays = repeatDays,
+        morningList = morningList,
         placeId = placeId,
     )
 }

@@ -132,12 +132,19 @@ class ParserTest {
         assertEquals(true, p.scheduled)
     }
 
-    @Test fun everyMorning() {
-        val p = parse("minden reggel ki kell nyitni az adventi kalendáriumot", categories, now)
-        assertEquals(io.github.botondjani.todo.data.EVERY_DAY, p.repeatDays)
-        assertEquals(t(8), p.time)
-        assertEquals(false, p.scheduled)
+    /** "Minden reggel emlékeztess…" is for before leaving: the morning checklist. */
+    @Test fun everyMorningIsTheMorningList() {
+        val p = parse("minden reggel emlékeztess hogy ki kell nyitni az adventi kalendáriumot", categories, now)
+        assertTrue(p.morningList)
         assertTrue(p.title.contains("adventi kalendáriumot"))
+    }
+
+    /** A standing task with a time is a repeating todo. */
+    @Test fun standingTaskEveryMorningAtNine() {
+        val p = parse("minden reggel 9-re rakj be egy állandó feladatot levelek átnézése", categories, now)
+        assertEquals(false, p.morningList)
+        assertEquals(io.github.botondjani.todo.data.EVERY_DAY, p.repeatDays)
+        assertEquals(t(9), p.time)
     }
 
     @Test fun everyMondayAtSeven() {

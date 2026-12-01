@@ -105,14 +105,26 @@ object Voice {
             }
         }
         val checks = said.filter { it.kind == "checklist" && !it.result.title.isNullOrBlank() }.map {
-            ChecklistItem(title = tidyTitle(it.result.title!!, names), date = it.result.deadlineDate ?: now.toLocalDate().plusDays(1))
+            val daily = it.repeatDays != 0 // "minden reggel": every morning (until a day, if said)
+            ChecklistItem(
+                title = tidyTitle(it.result.title!!, names),
+                daily = daily,
+                date = if (daily) null else it.result.deadlineDate ?: now.toLocalDate().plusDays(1),
+                until = it.repeatUntil.takeIf { daily },
+            )
         }
         val changes = applyChanges(app, answer, base, categories, names)
         return when {
             todos.isNotEmpty() || checks.isNotEmpty() || changes.isNotEmpty() || answer.reply != null -> save(app, todos, checks, changes, answer.reply)
             said.any { it.kind in CHANGE_KINDS } -> CaptureState.Failed("Nem találtam meg, melyikről van szó. Mondd a címét is.")
             answer.transcript.isBlank() -> CaptureState.Failed("Nem hallottam semmit. Beszélj közelebb a telefonhoz, vagy nyomd a „Kész”-t, ha végeztél.")
-            else -> save(app, listOf(withReminder(parse(answer.transcript, categories, now, places, names).toItem().copy(rawText = answer.transcript))))
+            else -> parse(answer.transcript, categories, now, places, names).let { parsed ->
+                if (parsed.morningList) {
+                    save(app, emptyList(), listOf(ChecklistItem(title = parsed.title, daily = true)))
+                } else {
+                    save(app, listOf(withReminder(parsed.toItem().copy(rawText = answer.transcript))))
+                }
+            }
         }
     }
 

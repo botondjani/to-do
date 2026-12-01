@@ -279,10 +279,13 @@ private fun voiceRules(source: String) = """
       vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date annak a
       reggelnek a dátuma, a többi időmező null.
     - remind_at: ha emlékeztetőt kérek, vagy egy teendőhöz reggeli emlékeztető illik, annak időpontja (pl. holnap 07:30), különben null.
-    - Ismétlődő teendő („minden reggel emlékeztess, hogy…”, „minden hétfőn…”, „hétköznaponként…”): kind "todo",
-      repeat_days a napok (minden nap = [1,2,3,4,5,6,7], hétköznap = [1,2,3,4,5]), remind_at az első alkalom időpontja
-      (reggel = 08:00, ha nem mondok órát), repeat_until az utolsó nap, ha kiderül (pl. adventi kalendárium = december 24.),
-      deadline és scheduled_at null. Egyszeri teendőnél repeat_days üres.
+    - „Minden reggel emlékeztess, hogy…”, „reggelente ne felejtsem el…”: ez indulás előtti teendő → kind "checklist"
+      (reggeli lista), repeat_days = [1,2,3,4,5,6,7], repeat_until az utolsó nap, ha kiderül (pl. adventi kalendárium =
+      december 24.), a többi időmező null.
+    - Ismétlődő TEENDŐ csak akkor, ha kifejezetten állandó / ismétlődő feladatot kérek, jellemzően órával („minden reggel
+      9-re rakj be egy állandó feladatot…”, „minden hétfőn 6-kor…”): kind "todo", repeat_days a napok (minden nap =
+      [1,2,3,4,5,6,7], hétköznap = [1,2,3,4,5]), remind_at az első alkalom időpontja, repeat_until ha kiderül,
+      deadline és scheduled_at null. Egyszeri dolognál repeat_days üres.
     - „Emlékeztess, hogy holnap 18-kor fel kell hívnom Bencét” / „szólj 5-kor, hogy…”: kind "todo", title a teendő
       („Bence felhívása”), scheduled_at az az időpont, remind_at ugyanaz, deadline null.
     Meglévők: target_id a fenti listák id-ja, target_title az elem címe pontosan úgy, ahogy a listában áll.
@@ -342,7 +345,7 @@ private fun dataLists(data: VoiceData, categories: List<Category>): String {
         items.takeIf { it.isNotEmpty() }?.let { "Nyitott teendők és ötletek (id | cím | …), a legutóbb felírt elöl:\n$it" },
         data.habits.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.id} | ${it.title}" }?.let { "Szokások (id | név):\n$it" },
         data.checklist.takeIf { it.isNotEmpty() }
-            ?.joinToString("\n") { "${it.id} | ${it.title} | ${if (it.daily) "minden nap" else it.date}" }
+            ?.joinToString("\n") { "${it.id} | ${it.title} | ${if (it.daily) "minden nap" + it.until?.let { u -> " $u-ig" }.orEmpty() else it.date}" }
             ?.let { "Reggeli lista (id | mit | mikor):\n$it" },
     ).joinToString("") { "\n$it" }
 }

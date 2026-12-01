@@ -6,19 +6,22 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-/** "Ne hagyd otthon": [daily] items every morning, others only on [date]'s morning. */
+/** "Ne hagyd otthon": [daily] items every morning (until [until], if set), others only on [date]'s morning. */
 @Entity(tableName = "checklist_items")
 data class ChecklistItem(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
     val daily: Boolean = false,
     val date: LocalDate? = null,
+    /** Last morning of a daily item ("december 24-ig"). */
+    val until: LocalDate? = null,
 )
 
 @Entity(tableName = "checklist_ticks", primaryKeys = ["itemId", "date"])
 data class ChecklistTick(val itemId: Long, val date: LocalDate)
 
-fun checklistFor(date: LocalDate, items: List<ChecklistItem>) = items.filter { it.daily || it.date == date }
+fun checklistFor(date: LocalDate, items: List<ChecklistItem>) =
+    items.filter { (it.daily && (it.until == null || date <= it.until)) || it.date == date }
 
 /** The morning being prepared: today's before the start time (at night), else tomorrow's. */
 fun checklistEditDate(now: LocalDateTime, start: LocalTime): LocalDate =

@@ -142,7 +142,12 @@ private fun CaptureScreen(onClose: () -> Unit) {
                 state = CaptureState.Failed(speechErrorMessage(code, online))
                 return@LaunchedEffect
             }
-            state = Voice.save(app, listOf(withReminder(parse(text, currentCategories, LocalDateTime.now(), currentPlaces, names).toItem().copy(rawText = text, aiPending = true))))
+            val parsed = parse(text, currentCategories, LocalDateTime.now(), currentPlaces, names)
+            state = if (parsed.morningList) {
+                Voice.save(app, emptyList(), listOf(io.github.botondjani.todo.data.ChecklistItem(title = parsed.title, daily = true)))
+            } else {
+                Voice.save(app, listOf(withReminder(parsed.toItem().copy(rawText = text, aiPending = true))))
+            }
             return@LaunchedEffect
         }
     }
