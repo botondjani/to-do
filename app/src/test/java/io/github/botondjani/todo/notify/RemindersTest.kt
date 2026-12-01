@@ -62,6 +62,15 @@ class RemindersTest {
     }
 
     @Test
+    fun headsUpThenTheMomentItself() = runBlocking {
+        val due = java.time.LocalDateTime.now().plusMinutes(30).withSecond(0).withNano(0)
+        val id = dao.insert(Item(title = "Bence felhívása", deadlineDate = due.toLocalDate(), deadlineTime = due.toLocalTime(), remindAt = Instant.now().minusSeconds(1)))
+        Reminders.fire(app)
+        assertTrue(posted("Bence felhívása") != null)
+        assertEquals(due.atZone(java.time.ZoneId.systemDefault()).toInstant(), dao.item(id)!!.remindAt) // re-armed for the moment
+    }
+
+    @Test
     fun laterPostponesOneHour() {
         val id = runBlocking { dao.insert(Item(title = "Számla")) }
         app.sendBroadcast(Intent(app, ActionReceiver::class.java).setAction(Action.LATER.name).putExtra("itemId", id))

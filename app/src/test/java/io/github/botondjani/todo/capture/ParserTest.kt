@@ -4,6 +4,7 @@ import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.ItemType.IDEA
 import io.github.botondjani.todo.data.ItemType.TODO
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -121,5 +122,12 @@ class ParserTest {
     fun ideaHasNoDeadline() {
         val item = parse("ötlet holnap valami", categories, now).toItem()
         assertTrue(item.type == ItemType.IDEA && item.deadlineDate == null)
+    }
+
+    @Test fun remindMeAtIsATimedTodoNotAnAppointment() {
+        val p = parse("emlékeztess holnap 18-kor hogy fel kell hívnom Bencét", categories, now)
+        assertEquals(d(12, 1), p.date)
+        assertEquals(t(18), p.time)
+        assertEquals(false, p.scheduled)
     }
 }

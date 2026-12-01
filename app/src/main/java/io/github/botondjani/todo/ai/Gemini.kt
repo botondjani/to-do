@@ -278,6 +278,9 @@ private fun voiceRules(source: String) = """
       vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date annak a
       reggelnek a dátuma, a többi időmező null.
     - remind_at: ha emlékeztetőt kérek, vagy egy teendőhöz reggeli emlékeztető illik, annak időpontja (pl. holnap 07:30), különben null.
+    - „Emlékeztess, hogy holnap 18-kor fel kell hívnom Bencét” / „szólj 5-kor, hogy…”: időzített teendő. kind "todo",
+      title a teendő („Bence felhívása”), deadline_date + deadline_time az az időpont, remind_at ugyanaz, scheduled_at null
+      (nem naptári esemény).
     Meglévők: target_id a fenti listák id-ja, target_title az elem címe pontosan úgy, ahogy a listában áll.
     FONTOS: ha egy meglévő elemről beszélek (átsorolás, törlés, prioritás, határidő, kész), SOHA ne hozz létre új "todo"-t
     (pl. „X törlése” vagy „X áthelyezése” címmel) – azt a meglévőt módosítsd.

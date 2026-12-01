@@ -78,7 +78,8 @@ object Reminders {
             val categories = dao.categories().first().associateBy { it.id }
             items.filter { it.remindAt?.let { at -> at <= Instant.now() } == true }.forEach {
                 post(context, it, categories[it.categoryId], group = null)
-                dao.upsert(it.copy(remindAt = null))
+                // The heads-up was the first; the moment itself still rings.
+                dao.upsert(it.copy(remindAt = reminderTimes(it, ZoneId.systemDefault()).firstOrNull { t -> t > Instant.now() }))
             }
             val today = now.toLocalDate()
             if (now.toLocalTime() >= MORNING && (settings.lastMorning == null || settings.lastMorning < today)) {
@@ -118,9 +119,11 @@ object Reminders {
         if (!canNotify(context)) return
         val decide = needsDecision(item)
         val deadline = item.deadlineDate?.let { d -> item.deadlineTime?.let { d.atTime(it) } }
-        val soon = deadline != null && deadline > LocalDateTime.now() && deadline <= LocalDateTime.now().plusMinutes(61)
+        val soon = deadline != null && deadline > LocalDateTime.now().plusMinutes(2) && deadline <= LocalDateTime.now().plusMinutes(61)
+        val due = deadline != null && !soon && deadline > LocalDateTime.now().minusMinutes(5) && deadline <= LocalDateTime.now().plusMinutes(2)
         val text = when {
             decide -> "Már ${item.postponeCount}× halasztottad. Mi legyen vele?"
+            due -> "Most: ${timeLabel(deadline.toLocalTime())}"
             soon -> "Hamarosan lejár: ${timeLabel(deadline.toLocalTime())}"
             else -> listOfNotNull(
                 item.scheduledAt?.let { deadlineLabel(it.toLocalDate(), it.toLocalTime(), LocalDateTime.now().toLocalDate()) },
