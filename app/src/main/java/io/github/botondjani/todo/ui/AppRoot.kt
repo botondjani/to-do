@@ -116,14 +116,6 @@ enum class Screen(val title: String, val icon: ImageVector, val group: String) {
 /** Always one tap away at the bottom; the rest is under "Több". */
 private val bottomScreens = listOf(Screen.TODAY, Screen.ALL, Screen.HABITS, Screen.GOALS)
 
-private val doneMessages = listOf(
-    "Kész. Szép munka.",
-    "Pipa. Eggyel kevesebb.",
-    "Ez is megvan.",
-    "Lezárva. Jöhet a következő.",
-    "Kész. Így kell ezt.",
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot(
@@ -205,7 +197,7 @@ fun AppRoot(
             delay(350) // let the check animation play before the row leaves
             upsert(item.copy(status = ItemStatus.DONE, completedAt = Instant.now()))
         }
-        undoable(doneMessages.random()) { upsert(item) }
+        // No message: the tick is enough, and "Ma kész" can reopen it.
     }
 
     fun delete(item: Item) {
@@ -217,13 +209,6 @@ fun AppRoot(
         val today = LocalDate.now()
         val done = habitDone[habit.id].orEmpty()
         write { toggleHabit(habit.id, today) }
-        if (today !in done) {
-            val message = listOfNotNull("Pipa.", streakLabel(habit, habit.streak(done + today, today))?.let { "$it." }).joinToString(" ")
-            scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                snackbar.showSnackbar(message, duration = SnackbarDuration.Short)
-            }
-        }
     }
 
     /** Start this timer, or stop it if it is the running one. */

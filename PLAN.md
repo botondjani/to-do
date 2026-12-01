@@ -65,6 +65,9 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Szokás:** hanggal („legyen szokás, heti háromszor”) vagy a szerkesztőben „Legyen szokás”: a teendőből szokás lesz, a teendő törlődik (visszavonható).
 - **Widget:** a pipa mindenhol jobb oldalt, 48 dp-s érintési felület.
 - **„Emlékeztess … 18-kor, hogy …”:** időzített teendő (határidő + óra, nem naptári esemény), emlékeztető pontosan akkor; hanggal és offline értelmezővel is. Javítva: az előzetes figyelmeztetés (−1 óra / −15 perc) után az időpontbeli emlékeztető is megszólal (eddig a első után törlődött).
+- **Sorrend:** a mai (és lejárt) teendők mindig a holnapiak és a többi előtt, prioritástól függetlenül; a holnapi reggeli lista a mai teendők alatt.
+- **Kipipálás:** nincs üzenet (se teendőnél, se szokásnál); a „Ma kész” sorból vissza lehet nyitni.
+- **Napszak:** „holnap 6” = 18:00; 1–7 óra délután/este, ha nem hangzik el reggel/hajnal; 8–11 a teendőből (Gemini-prompt). A dokumentumok nagybetűs nevei is a beszédmodell szólistájába kerülnek.
 - **Hangfelismerés:** előbb a `gemini-3.5-transcribe` beszédmodell (Interactions API, hu-HU, szó szerinti mód, névlista: tudás-nevek, kategóriák, helyek), utána a szöveget a Flash-Lite értelmezi. Ha a beszédmodell nem érhető el a kulccsal, a Flash-Lite hallgatja meg a felvételt (régi út). A „Kipróbálás” mindkettőt ellenőrzi.
 - **Hangos segítő (csak Gemini-vel):** a promptban a nyitott teendők és ötletek (max. 80, legújabb elöl), a szokások és a reggeli lista, id-vel. Tud: új elem, módosítás (csak a kimondott mezők), kipipálás, törlés, szokás pipálás, reggeli lista elem törlése, és kérdésre rövid választ. Minden azonnal megtörténik; a gyorskártya elhúzása visszavonja. Offline szabályokkal nincs.
 - **Szerkesztő:** alsó lap a képernyő kb. 60%-án, egysoros mezők (címke balra), a gombok fixen alul.

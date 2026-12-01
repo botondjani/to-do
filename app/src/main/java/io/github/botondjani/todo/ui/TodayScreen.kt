@@ -90,9 +90,6 @@ fun TodayScreen(
         if (checklist.isNotEmpty()) {
             item(key = "checklist") { ChecklistCard(checklist, onChecklistTick) }
         }
-        if (tomorrowChecklist.isNotEmpty()) {
-            item(key = "tomorrow") { TomorrowChecklist(tomorrowChecklist, onOpenChecklist) }
-        }
         if (focus.isNotBlank()) {
             item(key = "focus") {
                 Text(
@@ -114,6 +111,10 @@ fun TodayScreen(
         }
         items(today, key = { it.id }) { item ->
             ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), onDelete = { onDelete(item) })
+        }
+        // Tomorrow comes after today, always.
+        if (tomorrowChecklist.isNotEmpty()) {
+            item(key = "tomorrow") { TomorrowChecklist(tomorrowChecklist, onOpenChecklist) }
         }
         if (unsorted.isNotEmpty()) {
             item(key = "unsorted") { SectionTitle("Ma felírt, még besorolatlan") }

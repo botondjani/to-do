@@ -36,8 +36,10 @@ fun isForToday(item: Item, now: LocalDateTime): Boolean {
     return item.deadlineDate?.let { it <= today } == true || item.scheduledAt?.let { it.toLocalDate() <= today } == true
 }
 
+/** Today's (and overdue) first, whatever tomorrow's priority; then by priority, deadline, age. */
 fun List<Item>.sortedForDisplay(now: LocalDateTime): List<Item> = sortedWith(
-    compareByDescending<Item> { displayedPriority(it, now) }
+    compareByDescending<Item> { isForToday(it, now) }
+        .thenByDescending { displayedPriority(it, now) }
         .thenBy(nullsLast()) { it.deadlineDate }
         .thenBy(nullsLast()) { it.deadlineTime }
         .thenBy { it.createdAt },

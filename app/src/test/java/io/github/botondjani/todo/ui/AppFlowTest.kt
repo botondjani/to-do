@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import io.github.botondjani.todo.App
@@ -73,10 +74,10 @@ class AppFlowTest {
         waitFor("Emailek kiküldése péntekig")
 
         rule.onNode(isToggleable()).performClick()
-        waitFor("Visszavonás")
-        waitFor("Ma kész (1)") // finished items stay visible at the bottom
-        rule.onNodeWithText("Visszavonás").performClick()
-        waitFor("Emailek kiküldése péntekig")
+        waitFor("Ma kész (1)") // no message; finished items stay visible at the bottom and can be reopened
+        // The row may sit under the floating buttons here; click through semantics.
+        rule.onNodeWithContentDescription("Visszanyitás").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Ma kész (1)")).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

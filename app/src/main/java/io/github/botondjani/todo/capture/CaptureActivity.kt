@@ -125,7 +125,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
             val now = LocalDateTime.now()
             val model = app.settings.geminiModel.first()
             // Hungarian names and words the speech model should listen for.
-            val vocabulary = names + categories.map { it.name } + currentPlaces.map { it.name }
+            val vocabulary = names + categories.map { it.name } + currentPlaces.map { it.name } + docs.flatMap { knowledgeNames(it.text) }
             val answer = runCatching {
                 withContext(Dispatchers.IO) {
                     // First the speech model (more accurate), then the general model makes sense of the text.

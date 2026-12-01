@@ -66,7 +66,9 @@ private val fieldRules = """
     - category: csak a felsorolt kategóriák egyike, és csak ha egyértelmű. Ha bizonytalan vagy nincs illő, null.
     - priority: 1–5, csak ha elhangzik („fontos” = 4, „sürgős”, „mindenképp”, „nagyon fontos” = 5, „ráér” = 2), különben null.
     - deadline_date / deadline_time: határidő, ha „-ig” szerepel, vagy csak dátum van óra nélkül. „Ma este” = ma 21:00.
-    - scheduled_at: konkrét időpont, ha óra szerepel „-ig” nélkül („5-kor”). Az 1–7 óra délutánt jelent, ha nincs „reggel”.
+    - scheduled_at: konkrét időpont, ha óra szerepel „-ig” nélkül („5-kor”).
+    - Napszak: ha nem mondok „reggel”-t / „hajnal”-t / „délelőtt”-öt, az 1–7 óra délután/este („holnap 6” = 18:00, soha nem
+      hajnal 6). 8–11 között a teendőből döntsd el (munka, iskola, orvos inkább délelőtt; vacsora, buli, mozi, hívás este inkább este).
     Ami nem derül ki, legyen null. Ne találj ki semmit.
 """.trimIndent()
 

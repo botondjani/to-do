@@ -58,4 +58,10 @@ class PriorityTest {
         val c = item(4, today.plusDays(10)).copy(title = "c")
         assertEquals(listOf("b", "a", "c"), listOf(a, c, b).sortedForDisplay(now).map { it.title })
     }
+
+    @Test fun todayAlwaysAboveTomorrow() {
+        val todayLow = item(1, today).copy(title = "ma")
+        val tomorrowHigh = item(5, today.plusDays(1)).copy(title = "holnap")
+        assertEquals(listOf("ma", "holnap"), listOf(tomorrowHigh, todayLow).sortedForDisplay(now.withHour(9)).map { it.title })
+    }
 }
