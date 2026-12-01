@@ -103,6 +103,7 @@ class AppFlowTest {
         runBlocking {
             dao.upsert(Item(title = "Óraterv leadása", priority = 4, deadlineDate = tomorrow, deadlineTime = LocalTime.of(9, 0)))
             dao.upsert(Item(title = "Fogorvos", scheduledAt = tomorrow.atTime(14, 0)))
+            dao.upsert(Item(title = "Szekrény összeszerelése", deadlineDate = tomorrow.plusDays(5), createdAt = java.time.Instant.now().minusSeconds(86_400 * 2)))
             listOf("Számla befizetése", "Bevásárlás", "Emailek kiküldése").forEach {
                 dao.upsert(Item(title = it, status = io.github.botondjani.todo.data.ItemStatus.DONE, completedAt = java.time.Instant.now()))
             }

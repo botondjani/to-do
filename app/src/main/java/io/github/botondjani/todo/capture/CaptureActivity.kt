@@ -16,37 +16,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.botondjani.todo.App
-import io.github.botondjani.todo.data.ChecklistItem
 import io.github.botondjani.todo.data.Item
-import io.github.botondjani.todo.data.ItemType
-import io.github.botondjani.todo.data.relevantPassages
 import io.github.botondjani.todo.ui.AppTheme
 import io.github.botondjani.todo.ui.ItemEditor
 import io.github.botondjani.todo.ui.LocalPlaces
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.launch
-import io.github.botondjani.todo.ai.VoiceAnswer
-import io.github.botondjani.todo.ai.VoiceData
-import io.github.botondjani.todo.ai.callGeminiVoiceText
-import io.github.botondjani.todo.ai.transcribe
-import io.github.botondjani.todo.ai.applyResult
-import io.github.botondjani.todo.ai.audioPrompt
-import io.github.botondjani.todo.ai.callGeminiAudio
-import io.github.botondjani.todo.ai.geminiErrorText
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import io.github.botondjani.todo.notify.withReminder
 import java.time.Instant
 import java.time.LocalDateTime
@@ -83,11 +70,9 @@ private fun CaptureScreen(onClose: () -> Unit) {
         if (granted) attempt++ else state = CaptureState.Failed("Mikrofon-engedély nélkül nem megy.")
     }
 
-    /** Saves at once (the quick card can still edit or discard). [items] already carry their reminders. */
-    suspend fun save(items: List<Item>, checklist: List<ChecklistItem> = emptyList(), changes: List<Change> = emptyList(), reply: String? = null) {
-        val saved = items.map { it.copy(id = dao.insert(it)) }
-        val checks = checklist.map { it.copy(id = dao.insertChecklist(it)) }
-        state = CaptureState.Saved(saved, checks, changes, reply)
+    DisposableEffect(Unit) {
+        Voice.screenOpen = true
+        onDispose { Voice.screenOpen = false }
     }
 
     fun withReminder(item: Item) = item.withReminder(null, Instant.now(), ZoneId.systemDefault())
@@ -114,53 +99,9 @@ private fun CaptureScreen(onClose: () -> Unit) {
                 state = CaptureState.Failed("Nem jön hang a mikrofonból. Lehet, hogy másik app használja (pl. hívás, felvétel). Próbáld újra.")
                 return@LaunchedEffect
             }
-            val wav = recording.wav
             state = CaptureState.Thinking
-            val categories = dao.categories().first()
-            val docs = dao.docs().first()
-            val base = VoiceData(
-                dao.openTodosNow() + dao.ideas().first(), dao.habits().first(), dao.checklistItems().first(),
-                app.settings.current(), docs.map { it.title },
-            )
-            val now = LocalDateTime.now()
-            val model = app.settings.geminiModel.first()
-            // Hungarian names and words the speech model should listen for.
-            val vocabulary = names + categories.map { it.name } + currentPlaces.map { it.name } + docs.flatMap { knowledgeNames(it.text) }
-            val answer = runCatching {
-                withContext(Dispatchers.IO) {
-                    // First the speech model (more accurate), then the general model makes sense of the text.
-                    // Without the speech model (not available for the key): the general model hears the recording itself.
-                    val heard = runCatching { transcribe(key, wav, vocabulary) }.getOrNull()
-                    when {
-                        heard == null -> callGeminiAudio(key, model, wav, audioPrompt(categories, now, knowledge, base))
-                        heard.isBlank() -> VoiceAnswer("", emptyList(), null)
-                        // Only the document passages that match what was said go along, never whole documents.
-                        else -> callGeminiVoiceText(key, model, audioPrompt(categories, now, knowledge, base.withPassages(relevantPassages(docs, heard)), heard))
-                    }
-                }
-            }.getOrElse {
-                state = CaptureState.Failed(geminiErrorText(it))
-                return@LaunchedEffect
-            }
-            val said = answer.items
-            val zone = ZoneId.systemDefault()
-            val todos = said.filter { (it.kind == "todo" || it.kind == "idea") && !it.result.title.isNullOrBlank() }.map { ai ->
-                val base = Item(type = if (ai.kind == "idea") ItemType.IDEA else ItemType.TODO, title = tidyTitle(ai.result.title!!, names), rawText = answer.transcript)
-                val item = withReminder(applyResult(base, ai.result, categories))
-                // An explicitly asked reminder ("reggel szólj") wins over the deadline heads-up.
-                ai.remindAt?.atZone(zone)?.toInstant()?.takeIf { it > Instant.now() }?.let { item.copy(remindAt = it) } ?: item
-            }
-            val checks = said.filter { it.kind == "checklist" && !it.result.title.isNullOrBlank() }.map {
-                ChecklistItem(title = tidyTitle(it.result.title!!, names), date = it.result.deadlineDate ?: now.toLocalDate().plusDays(1))
-            }
-            val changes = applyChanges(app, answer, base, categories, names)
-            when {
-                todos.isNotEmpty() || checks.isNotEmpty() || changes.isNotEmpty() || answer.reply != null -> save(todos, checks, changes, answer.reply)
-                said.any { it.kind in CHANGE_KINDS } -> state = CaptureState.Failed("Nem találtam meg, melyikről van szó. Mondd a címét is.")
-                answer.transcript.isBlank() ->
-                    state = CaptureState.Failed("Nem hallottam semmit. Beszélj közelebb a telefonhoz, vagy nyomd a „Kész”-t, ha végeztél.")
-                else -> save(listOf(withReminder(parse(answer.transcript, categories, now, currentPlaces, names).toItem().copy(rawText = answer.transcript))))
-            }
+            // In the app's scope: closing this screen doesn't stop it (the result then comes as a notification).
+            Voice.run(app, { Voice.understand(app, key, recording.wav) }) { state = it }
             return@LaunchedEffect
         }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -195,7 +136,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
                 state = CaptureState.Failed(speechErrorMessage(code, online))
                 return@LaunchedEffect
             }
-            save(listOf(withReminder(parse(text, currentCategories, LocalDateTime.now(), currentPlaces, names).toItem().copy(rawText = text, aiPending = true))))
+            state = Voice.save(app, listOf(withReminder(parse(text, currentCategories, LocalDateTime.now(), currentPlaces, names).toItem().copy(rawText = text, aiPending = true))))
             return@LaunchedEffect
         }
     }
@@ -223,13 +164,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
         onFinish = { stopRequested = true },
         onEdit = { (saved?.items?.firstOrNull() ?: saved?.changes?.firstNotNullOfOrNull { it.edited })?.let { state = CaptureState.Editing(it) } },
         onDiscard = {
-            saved?.let { s ->
-                app.scope.launch {
-                    s.items.forEach { app.deleteItem(it) }
-                    s.checklist.forEach { dao.delete(it) }
-                    s.changes.forEach { it.undo() }
-                }
-            }
+            saved?.let { s -> app.scope.launch { Voice.discard(app, s) } }
             onClose()
         },
     )

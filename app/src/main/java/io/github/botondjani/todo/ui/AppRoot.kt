@@ -434,6 +434,7 @@ fun AppRoot(
                         doneToday = doneToday,
                         onReopen = { item -> write { upsert(item.copy(status = ItemStatus.OPEN, completedAt = null)) } },
                         onDelete = ::delete,
+                        others = sorted.orEmpty().filter { !isForToday(it, now) } - unsortedToday.toSet(),
                         tomorrow = now.toLocalDate().plusDays(1).let { day ->
                             // Ordered as it will stand tomorrow morning: what's urgent then comes first.
                             todos.orEmpty().filter { it.deadlineDate == day || it.scheduledAt?.toLocalDate() == day }

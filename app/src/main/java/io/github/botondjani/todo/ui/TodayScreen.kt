@@ -48,6 +48,8 @@ fun TodayScreen(
     onDelete: (Item) -> Unit,
     /** Shown when nothing is left for today: what tomorrow holds, most urgent first. */
     tomorrow: List<Item>,
+    /** Every other open todo, so nothing written down is out of sight. */
+    others: List<Item>,
     /** Morning "ne hagyd otthon" items still to tick. */
     checklist: List<ChecklistItem>,
     onChecklistTick: (ChecklistItem) -> Unit,
@@ -81,7 +83,7 @@ fun TodayScreen(
     val suggested = if (today.isEmpty()) suggestions.filter { s -> tomorrow.none { it.id == s.item.id } } else suggestions
     val date = now.toLocalDate()
     val todayHabits = habits.filter { val done = habitDone[it.id].orEmpty(); it.dueToday(done, date) || date in done }
-    if (today.isEmpty() && suggested.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty() && tomorrowChecklist.isEmpty() && unsorted.isEmpty() && tomorrow.isEmpty()) {
+    if (today.isEmpty() && suggested.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty() && tomorrowChecklist.isEmpty() && unsorted.isEmpty() && tomorrow.isEmpty() && others.isEmpty()) {
         EmptyState(EMPTY)
         return
     }
@@ -138,6 +140,14 @@ fun TodayScreen(
                     s.item, byId[s.item.categoryId], now, { onClick(s.item) }, { onDone(s.item) }, Modifier.animateItem(),
                     hint = "${timeLabel(s.from.toLocalTime())}–${timeLabel(s.to.toLocalTime())} szabad · ≈${s.item.durationMinutes ?: DEFAULT_MINUTES} p",
                 )
+            }
+        }
+        val shown = suggested.map { it.item.id }.toSet() + if (today.isEmpty()) tomorrow.map { it.id } else emptyList()
+        val rest = others.filter { it.id !in shown }
+        if (rest.isNotEmpty()) {
+            item(key = "others") { SectionTitle("Többi teendő (${rest.size})") }
+            items(rest, key = { "o${it.id}" }) { item ->
+                ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), onDelete = { onDelete(item) })
             }
         }
         if (doneToday.isNotEmpty()) {

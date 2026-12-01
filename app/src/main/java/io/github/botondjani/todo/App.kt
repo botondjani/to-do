@@ -30,6 +30,7 @@ class App : Application() {
         super.onCreate()
         Reminders.createChannel(this)
         ChecklistNotifier.createChannel(this)
+        io.github.botondjani.todo.capture.Voice.createChannel(this)
         // Any change to todos or notification settings re-arms the alarm.
         scope.launch {
             combine(db.dao().openTodos(), settings.notify, db.dao().checklistItems()) { _, _, _ -> }.collect { Reminders.schedule(this@App) }

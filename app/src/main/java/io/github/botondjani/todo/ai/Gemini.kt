@@ -513,10 +513,14 @@ fun normalizeModel(raw: String): String? =
  */
 private fun modelsToTry(key: String, configured: String): List<String> {
     val chosen = normalizeModel(configured)
-    val auto = resolvedModel?.let { listOf(it) }
-        ?: (listOfNotNull(runCatching { pickModel(request(key, URL("$API/models?pageSize=1000"), null)) }.getOrNull()) + CANDIDATE_MODELS)
+    // The known ids first: listing the models costs a round trip on every app start, and is rarely needed.
+    val auto = resolvedModel?.let { listOf(it) } ?: CANDIDATE_MODELS
     return (listOfNotNull(chosen) + auto).distinct()
 }
+
+/** Only when none of the known ids works: the newest Flash-Lite the key may list. */
+private fun listedModel(key: String): List<String> =
+    listOfNotNull(runCatching { pickModel(request(key, URL("$API/models?pageSize=1000"), null)) }.getOrNull())
 
 /** First model this key can use; "no such model" (404, or 400 about the model name) means "try the next one". */
 fun <T> firstAvailable(models: List<String>, call: (String) -> T): Pair<String, T> {
@@ -535,7 +539,7 @@ fun <T> firstAvailable(models: List<String>, call: (String) -> T): Pair<String, 
 
 /** Blocking HTTP call; run off the main thread. If a model refuses the schema, ask for plain JSON (the prompts list the fields). */
 private fun post(key: String, configured: String, body: String): String {
-    val (model, answer) = firstAvailable(modelsToTry(key, configured)) { model ->
+    val generate = { model: String ->
         val url = URL("$API/models/$model:generateContent")
         try {
             try {
@@ -548,6 +552,14 @@ private fun post(key: String, configured: String, body: String): String {
         } catch (e: AiRejected) {
             throw AiRejected(e.code, "${e.message} (modell: $model)") // say which model failed
         }
+    }
+    val tried = modelsToTry(key, configured)
+    val (model, answer) = try {
+        firstAvailable(tried, generate)
+    } catch (e: AiRejected) {
+        val listed = listedModel(key) - tried.toSet()
+        if (listed.isEmpty()) throw e
+        firstAvailable(listed, generate)
     }
     resolvedModel = model
     return answer
