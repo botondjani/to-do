@@ -351,31 +351,9 @@ fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String):
         .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(audio).put(JSONObject().put("text", prompt)))))
         .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", audioSchema))
         .toString()
-    return parseAudioAnswer(answerText(postVoice(key, model, body)))
+    return parseAudioAnswer(answerText(post(key, model, body)))
 }
 
-/**
- * Understanding commands about existing things (move, delete, re-prioritise) needs more than Flash-Lite:
- * on automatic model choice voice tries Flash first, and falls back to the usual models on any failure (missing, quota).
- */
-val VOICE_MODELS = listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash")
-
-private var voiceModel: String? = null
-
-/** None of [VOICE_MODELS] exists for this key: don't ask again until the app restarts. */
-private var noVoiceModel = false
-
-private fun postVoice(key: String, configured: String, body: String): String {
-    if (normalizeModel(configured) == null && !noVoiceModel) {
-        runCatching {
-            firstAvailable(listOfNotNull(voiceModel) + VOICE_MODELS) { request(key, URL("$API/models/$it:generateContent"), body) }
-        }.onSuccess { (model, answer) ->
-            voiceModel = model
-            return answer
-        }.onFailure { if (it is AiRejected) noVoiceModel = true }
-    }
-    return post(key, configured, body)
-}
 
 /** One-time, at import: the text of a PDF for "Tudás" (later only matching passages are sent). */
 fun pdfText(key: String, model: String, pdf: ByteArray): String {
@@ -389,7 +367,7 @@ fun pdfText(key: String, model: String, pdf: ByteArray): String {
 
 /** The structuring step after [transcribe]: same answer as [callGeminiAudio], from text. */
 fun callGeminiVoiceText(key: String, model: String, prompt: String): VoiceAnswer =
-    parseAudioAnswer(answerText(postVoice(key, model, requestBody(prompt, audioSchema))))
+    parseAudioAnswer(answerText(post(key, model, requestBody(prompt, audioSchema))))
 
 /** Google's speech-to-text model: hears Hungarian (and names) better than the general models. */
 const val TRANSCRIBE_MODEL = "gemini-3.5-transcribe"
@@ -463,11 +441,15 @@ private fun parseSetting(obj: JSONObject): SettingChange? {
 
 /** "Kulcs kipróbálása": Result with the model name on success, or a readable reason. Tests structured output too. */
 fun testKey(key: String, model: String): Result<String> = runCatching {
+    // Timed, so a slow step shows (a voice note costs about the two together).
+    fun seconds(start: Long) = String.format(Locale.ROOT, "%.1f", (System.nanoTime() - start) / 1e9).replace('.', ',')
+    var start = System.nanoTime()
     parseResponse(post(key, model, requestBody("Teszt: \"holnap rendrakás\"")))
-    val general = resolvedModel.orEmpty()
+    val general = "${resolvedModel.orEmpty()} ${seconds(start)} mp"
+    start = System.nanoTime()
     // Half a second of silence: only checks that the speech model answers this key.
     val speech = runCatching { transcribe(key, wav(ByteArray(16_000)), emptyList()) }
-        .fold({ "hang: $TRANSCRIBE_MODEL" }, { "hang: $general (a beszédmodell nem elérhető: ${geminiErrorText(it)})" })
+        .fold({ "hang: $TRANSCRIBE_MODEL ${seconds(start)} mp" }, { "hang: a beszédmodell nem elérhető (${geminiErrorText(it)})" })
     "$general · $speech"
 }.recoverCatching { throw Exception(geminiErrorText(it)) }
 
