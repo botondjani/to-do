@@ -56,7 +56,7 @@ import io.github.botondjani.todo.data.ChecklistTick
 import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemStatus
-import io.github.botondjani.todo.data.checklistFor
+import io.github.botondjani.todo.data.upcomingChecklist
 import io.github.botondjani.todo.data.displayedPriority
 import io.github.botondjani.todo.data.dueToday
 import io.github.botondjani.todo.data.isForToday
@@ -85,7 +85,7 @@ private class WidgetData(
     val habits: List<Pair<Habit, Boolean>>,
     /** This morning's list with ticks; stays whole until everything is ticked. */
     val checklist: List<Pair<ChecklistItem, Boolean>>,
-    /** Nothing left for today: what tomorrow morning's "ne hagyd otthon" list holds. */
+    /** Nothing left for today: the next morning's "ne hagyd otthon" list, in the evening or when it has a one-off item. */
     val tomorrowChecklist: List<ChecklistItem>,
     val categories: Map<Long, Category>,
     val done: List<Item>,
@@ -103,12 +103,14 @@ private suspend fun load(context: Context): WidgetData {
     }
     val todos = dao.openTodosNow().filter { isForToday(it, now) }.sortedForDisplay(now)
     val checklistItems = dao.checklistItems().first()
+    val notify = app.settings.current()
     return WidgetData(
         now = now,
         todos = todos,
         habits = habits,
-        checklist = checklistMorning(now, app.settings.current().checklistTime, checklistItems, dao.checklistTicks().first()),
-        tomorrowChecklist = if (todos.isEmpty()) checklistFor(today.plusDays(1), checklistItems) else emptyList(),
+        checklist = checklistMorning(now, notify.checklistTime, checklistItems, dao.checklistTicks().first()),
+        // Like the Ma screen: in the evening, or when something just for that morning is on it; not right after this morning's is ticked.
+        tomorrowChecklist = if (todos.isEmpty()) upcomingChecklist(now, notify.checklistTime, notify.eveningTime, checklistItems) else emptyList(),
         categories = dao.categories().first().associateBy { it.id },
         done = dao.doneSinceNow(today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()),
     )
