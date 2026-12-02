@@ -1,5 +1,16 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.IconButton
+import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import io.github.botondjani.todo.data.Step
+import io.github.botondjani.todo.App
 import io.github.botondjani.todo.data.startRepeat
 import io.github.botondjani.todo.data.DEFAULT_REPEAT_TIME
 import io.github.botondjani.todo.data.WEEKDAYS
@@ -123,6 +134,8 @@ fun ItemEditor(
                     ) { Text(type.label) }
                 }
             }
+            // Steps right under the title: they're part of what the todo is.
+            if (item.type == ItemType.TODO && initial.id != 0L) StepsSection(initial.id)
             Field("Kategória") { CategoryChips(categories, item.categoryId, "Nincs", { item = item.copy(categoryId = it) }) }
             if (item.type == ItemType.TODO) {
                 Field("Prioritás") {
@@ -312,6 +325,45 @@ fun ItemEditor(
 }
 
 private enum class Picker { DEADLINE_DATE, DEADLINE_TIME, APPOINTMENT_DATE, APPOINTMENT_TIME, REPEAT_TIME }
+
+/** Small steps inside a saved todo: ticked, added and removed at once (no "Mentés" needed). */
+@Composable
+private fun StepsSection(itemId: Long) {
+    val app = LocalContext.current.applicationContext as App
+    val dao = app.db.dao()
+    val steps by remember(itemId) { dao.steps(itemId) }.collectAsStateWithLifecycle(emptyList())
+    var new by remember { mutableStateOf("") }
+    fun add() {
+        val title = new.trim()
+        if (title.isNotEmpty()) app.scope.launch { dao.insert(Step(itemId = itemId, title = title)) }
+        new = ""
+    }
+    Column {
+        Text("Lépések", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        steps.forEach { step ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CheckCircle(step.done, { done -> app.scope.launch { dao.upsert(step.copy(done = done)) } })
+                Text(
+                    step.title,
+                    Modifier.weight(1f),
+                    textDecoration = if (step.done) TextDecoration.LineThrough else null,
+                    color = if (step.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(onClick = { app.scope.launch { dao.delete(step) } }) { Icon(Icons.Default.Close, contentDescription = "Lépés törlése: ${step.title}") }
+            }
+        }
+        OutlinedTextField(
+            value = new,
+            onValueChange = { new = it },
+            placeholder = { Text("Új lépés") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            trailingIcon = { IconButton(onClick = ::add, enabled = new.isNotBlank()) { Icon(Icons.Default.Add, contentDescription = "Lépés hozzáadása") } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
 
 /** A label on the left, the choice next to it: one line per field. */
 @Composable

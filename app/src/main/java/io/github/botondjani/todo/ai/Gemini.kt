@@ -161,6 +161,8 @@ data class AiItem(
     /** A repeating todo: weekday bits (Monday = bit 0), 0 = once; [repeatUntil] its last day. */
     val repeatDays: Int = 0,
     val repeatUntil: LocalDate? = null,
+    /** Small steps inside the todo (new one), or steps to add (edit). */
+    val steps: List<String> = emptyList(),
 )
 
 /** "habit": how often. [days]: 1 = Monday. */
@@ -180,7 +182,14 @@ data class SettingChange(
 )
 
 /** What a recording asked for; [reply] answers a question ("mi van holnap?"). */
-data class VoiceAnswer(val transcript: String, val items: List<AiItem>, val reply: String?, val settings: List<SettingChange> = emptyList())
+/** [question]: Gemini asks back when it can't tell what was meant; then nothing is done yet. */
+data class VoiceAnswer(
+    val transcript: String,
+    val items: List<AiItem>,
+    val reply: String?,
+    val settings: List<SettingChange> = emptyList(),
+    val question: String? = null,
+)
 
 /** Asked by name, so a close match will do ("otthoni" → Otthon). */
 fun findCategory(name: String?, categories: List<Category>): Category? {
@@ -225,6 +234,7 @@ private val audioSchema: JSONObject = run {
         .put("title", nullable("string"))
         .put("target_id", nullable("integer"))
         .put("target_title", nullable("string"))
+        .put("steps", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")))
         .put("repeat_days", JSONObject().put("type", "array").put("items", JSONObject().put("type", "integer")).put("description", "ismétlődés napjai, 1 = hétfő … 7 = vasárnap; minden nap = 1–7"))
         .put("repeat_until", nullable("string").put("description", "YYYY-MM-DD"))
         .put("habit_frequency", nullable("string").put("description", "daily | weekly | days"))
@@ -240,6 +250,7 @@ private val audioSchema: JSONObject = run {
                 .put("transcript", JSONObject().put("type", "string"))
                 .put("items", JSONObject().put("type", "array").put("items", item))
                 .put("reply", nullable("string"))
+                .put("question", nullable("string"))
                 .put("settings", JSONObject().put("type", "array").put("items", settingSchema)),
         )
         .put("required", JSONArray().put("transcript").put("items"))
@@ -260,13 +271,26 @@ class VoiceData(
 /**
  * [heard]: the transcription model's text; null: the recording itself is attached.
  */
-fun audioPrompt(categories: List<Category>, now: LocalDateTime, knowledge: String = "", data: VoiceData = VoiceData(), heard: String? = null): String {
-    val source = if (heard == null) {
-        "A csatolt magyar hangfelvételen"
-    } else {
-        "Ezt mondtam (gépi leirat: \"$heard\"). A leiratban lehet félrehallás – a listák, a kategóriák és a nevek alapján értsd. Ebben"
+/**
+ * [heard]: the transcription model's text (null: the recording is attached). [history]: what was said before and
+ * what was asked back, when this recording answers a question. [photo]: an image is attached instead of a recording.
+ */
+fun audioPrompt(
+    categories: List<Category>,
+    now: LocalDateTime,
+    knowledge: String = "",
+    data: VoiceData = VoiceData(),
+    heard: String? = null,
+    history: String? = null,
+    photo: Boolean = false,
+): String {
+    val source = when {
+        photo -> "A csatolt képen (cetli, plakát, levél, képernyőkép) lévő teendőket, határidőket, időpontokat vedd fel. A képen"
+        heard == null -> "A csatolt magyar hangfelvételen"
+        else -> "Ezt mondtam (gépi leirat: \"$heard\"). A leiratban lehet félrehallás – a listák, a kategóriák és a nevek alapján értsd. Ebben"
     }
-    return context(categories, now, knowledge) + dataLists(data, categories) + voiceRules(source)
+    val before = history?.let { "\nElőzmény (erre válaszolok most, a kettőt együtt értsd):\n$it" }.orEmpty()
+    return context(categories, now, knowledge) + dataLists(data, categories) + before + voiceRules(source)
 }
 
 private fun voiceRules(source: String) = """
@@ -314,8 +338,12 @@ private fun voiceRules(source: String) = """
     Csak a változó mezőket add meg: mute (on, until; on=false: némítás ki; until nélkül: amíg vissza nem kapcsolom),
     night / work (csendes órák: on, time = kezdet, end = vége), evening (esti emlékeztető: on, time), review (heti összegzés:
     on, day, time), checklist (reggeli lista kezdete: time). Különben üres lista.
-    reply: ha kérdezek („mi van holnap?”, „mennyi teendőm van ma?”), rövid, tegező magyar válasz a listák alapján; ha nem
-    találod, mire gondolok, azt írd ide. Ha csak rögzítek vagy módosítok, null.
+    - steps: kis lépések a teendőn belül („bevásárlás: tej, kenyér, sajt” → title „Bevásárlás”, steps ["Tej","Kenyér","Sajt"]).
+      Meglévőnél ("edit") a hozzáadandó lépések („a bevásárláshoz írd fel a tojást” → steps ["Tojás"]). Különben üres.
+    reply: ha kérdezek („mi van holnap?”, „mennyi teendőm van ma?”), rövid, tegező magyar válasz a listák alapján
+    (felolvasom, ezért egy-két természetes mondat, lista és jelek nélkül). Ha csak rögzítek vagy módosítok, null.
+    question: ha nem egyértelmű, melyik meglévő elemről beszélek (több is illik rá), vagy egy módosításhoz hiányzik a lényeg,
+    egy rövid visszakérdezés („A fogorvosra vagy a fodrászra gondolsz?”). Ekkor items legyen üres. Különben null.
     """.trimIndent().let { "\n" + it + "\n" } + fieldRules
 
 /** The data Gemini may refer to by id; todos and ideas newest first. */
@@ -372,6 +400,16 @@ fun pdfText(key: String, model: String, pdf: ByteArray): String {
     return answerText(post(key, model, body)).trim()
 }
 
+/** A photo (JPEG) read like a recording: the same answer as [callGeminiAudio]. */
+fun callGeminiImage(key: String, model: String, jpeg: ByteArray, prompt: String): VoiceAnswer {
+    val image = JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.getEncoder().encodeToString(jpeg)))
+    val body = JSONObject()
+        .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(image).put(JSONObject().put("text", prompt)))))
+        .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", audioSchema))
+        .toString()
+    return parseAudioAnswer(answerText(post(key, model, body)))
+}
+
 /** The structuring step after [transcribe]: same answer as [callGeminiAudio], from text. */
 fun callGeminiVoiceText(key: String, model: String, prompt: String): VoiceAnswer =
     parseAudioAnswer(answerText(post(key, model, requestBody(prompt, audioSchema))))
@@ -422,6 +460,7 @@ fun parseAudioAnswer(text: String): VoiceAnswer {
                 targetTitle = obj.optString("target_title").takeIf { obj.has("target_title") && !obj.isNull("target_title") && it.isNotBlank() },
                 repeatDays = obj.optJSONArray("repeat_days")?.let { a -> (0 until a.length()).map { a.optInt(it) }.filter { it in 1..7 }.fold(0) { bits, d -> bits or (1 shl (d - 1)) } } ?: 0,
                 repeatUntil = obj.optString("repeat_until").takeIf { obj.has("repeat_until") && !obj.isNull("repeat_until") }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                steps = obj.optJSONArray("steps")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }.orEmpty(),
                 habit = obj.optString("habit_frequency").takeIf { obj.has("habit_frequency") && !obj.isNull("habit_frequency") }?.let { frequency ->
                     HabitSpec(
                         frequency,
@@ -433,6 +472,7 @@ fun parseAudioAnswer(text: String): VoiceAnswer {
         },
         reply = json.optString("reply").takeIf { json.has("reply") && !json.isNull("reply") && it.isNotBlank() }?.trim(),
         settings = json.optJSONArray("settings")?.let { array -> (0 until array.length()).mapNotNull { parseSetting(array.getJSONObject(it)) } }.orEmpty(),
+        question = json.optString("question").takeIf { json.has("question") && !json.isNull("question") && it.isNotBlank() }?.trim(),
     )
 }
 

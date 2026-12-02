@@ -126,6 +126,8 @@ class AppFlowTest {
             dao.upsert(Category(id = 1, name = "Startupok", color = categoryColors[5], icon = "🚀"))
             dao.upsert(Category(id = 2, name = "Otthon", color = categoryColors[3]))
             dao.upsert(Item(title = "Emailek kiküldése", categoryId = 1, priority = 3, deadlineDate = today))
+            dao.insert(io.github.botondjani.todo.data.Step(itemId = 1, title = "Ajánlat csatolása", done = true))
+            dao.insert(io.github.botondjani.todo.data.Step(itemId = 1, title = "Befektetői lista"))
             dao.upsert(Item(title = "Számla befizetése", priority = 2, deadlineDate = today.minusDays(1)))
             dao.upsert(Item(title = "Rendrakás", categoryId = 2, priority = 2, deadlineDate = today, deadlineTime = LocalTime.of(18, 0)))
             dao.upsert(Item(title = "Pitch deck átnézése", categoryId = 1, priority = 4, deadlineDate = today.plusDays(2)))

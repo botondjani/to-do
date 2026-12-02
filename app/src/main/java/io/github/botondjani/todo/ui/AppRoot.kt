@@ -147,6 +147,7 @@ fun AppRoot(
     val goalItems by remember { dao.goalItems() }.collectAsStateWithLifecycle(emptyList())
     val achievements by remember { dao.achievements() }.collectAsStateWithLifecycle(null)
     val places by remember { dao.places() }.collectAsStateWithLifecycle(emptyList())
+    val allSteps by remember { dao.steps() }.collectAsStateWithLifecycle(emptyList())
     val checklist by remember { dao.checklistItems() }.collectAsStateWithLifecycle(emptyList())
     val checklistTicks by remember { dao.checklistTicks() }.collectAsStateWithLifecycle(emptyList())
     val notifySettings by remember { app.settings.notify }.collectAsStateWithLifecycle(null)
@@ -283,7 +284,10 @@ fun AppRoot(
         steps = emptyList()
     }
 
-    CompositionLocalProvider(LocalPlaces provides places.associateBy { it.id }) {
+    CompositionLocalProvider(
+        LocalPlaces provides places.associateBy { it.id },
+        LocalSteps provides allSteps.groupBy { it.itemId }.mapValues { (_, s) -> s.count { it.done } to s.size },
+    ) {
     // The menu slides in from the right, where its button is. Swiping only closes it: a swipe from the
     // right edge would otherwise clash with swipe-to-delete on the rows.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -363,6 +367,11 @@ fun AppRoot(
                                     sorted.orEmpty().filter { filter == null || it.categoryId == filter }.map { ShareLine(it.title, shareMeta(it, categories, now)) },
                                 )
                                 else -> null
+                            }
+                            if (screen == Screen.TODAY || screen == Screen.ALL) {
+                                IconButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java).putExtra(CaptureActivity.EXTRA_PHOTO, true)) }) {
+                                    Icon(painterResource(R.drawable.ic_photo), contentDescription = "Fotóból teendő")
+                                }
                             }
                             if (shareable != null) {
                                 IconButton(onClick = { sharing = shareable }) { Icon(Icons.Default.Share, contentDescription = "Megosztás képként") }

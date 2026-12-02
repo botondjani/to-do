@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.Step
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.startRepeat
 import io.github.botondjani.todo.data.reopen
@@ -179,7 +180,12 @@ private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, c
                         }
                         val after = ai.remindAt?.atZone(zone)?.toInstant()?.takeIf { it > Instant.now() }?.let { edited.copy(remindAt = it) } ?: edited
                         dao.upsert(after)
-                        Change(after.title, "Módosítva", edited = after) { dao.upsert(before) }
+                        // "A bevásárláshoz írd fel a tojást": steps added to it.
+                        val added = ai.steps.map { Step(id = dao.insert(Step(itemId = after.id, title = it)), itemId = after.id, title = it) }
+                        Change(after.title, if (added.isEmpty()) "Módosítva" else "Lépés hozzáadva: ${added.joinToString(", ") { it.title }}", edited = after) {
+                            added.forEach { dao.delete(it) }
+                            dao.upsert(before)
+                        }
                     }
                 }
             }

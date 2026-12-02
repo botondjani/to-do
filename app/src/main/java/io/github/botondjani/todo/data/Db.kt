@@ -204,6 +204,23 @@ interface AppDao {
     @Query("SELECT * FROM items WHERE placeId = :placeId AND status = 'OPEN' AND type = 'TODO'")
     suspend fun openTodosAt(placeId: Long): List<Item>
 
+    // Steps inside a todo
+
+    @Query("SELECT * FROM steps ORDER BY id")
+    fun steps(): Flow<List<Step>>
+
+    @Query("SELECT * FROM steps WHERE itemId = :itemId ORDER BY id")
+    fun steps(itemId: Long): Flow<List<Step>>
+
+    @Upsert
+    suspend fun upsert(step: Step)
+
+    @Insert
+    suspend fun insert(step: Step): Long
+
+    @Delete
+    suspend fun delete(step: Step)
+
     // Documents in "Tudás"
 
     @Query("SELECT * FROM knowledge_docs ORDER BY id")
@@ -327,16 +344,16 @@ class Converters {
     @TypeConverter fun toInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
 }
 
-const val DB_VERSION = 12
+const val DB_VERSION = 13
 
 @Database(
     entities = [
         Category::class, Item::class, Habit::class, HabitLog::class, TimeSession::class,
         Goal::class, Milestone::class, Achievement::class, WeeklyReview::class, Place::class, ChecklistItem::class, ChecklistTick::class,
-        KnowledgeDoc::class,
+        KnowledgeDoc::class, Step::class,
     ],
     version = DB_VERSION,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

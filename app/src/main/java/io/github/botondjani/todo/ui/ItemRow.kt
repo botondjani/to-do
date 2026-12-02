@@ -62,6 +62,9 @@ import java.time.LocalDateTime
 /** Saved places by id, for showing an item's place without threading the list everywhere. */
 val LocalPlaces = staticCompositionLocalOf<Map<Long, Place>> { emptyMap() }
 
+/** Steps per todo id: (done, all), shown as "2/5" on the row. */
+val LocalSteps = staticCompositionLocalOf<Map<Long, Pair<Int, Int>>> { emptyMap() }
+
 @Composable
 fun EmptyState(text: String) {
     Text(
@@ -160,7 +163,8 @@ fun ItemRow(
 fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
     val showsPriority = item.type == ItemType.TODO && displayedPriority(item, now) != 3
     val place = item.placeId?.let { LocalPlaces.current[it] }
-    if (!showsPriority && category == null && item.deadlineDate == null && item.scheduledAt == null && place == null) return
+    val steps = LocalSteps.current[item.id]
+    if (!showsPriority && category == null && item.deadlineDate == null && item.scheduledAt == null && place == null && steps == null) return
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(color = muted)) {
@@ -171,6 +175,10 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
             if (category != null) {
                 CategoryDot(category)
                 Text(category.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            steps?.let { (done, all) ->
+                Icon(Icons.Default.CheckCircle, contentDescription = "Lépések", Modifier.size(12.dp))
+                Text("$done/$all")
             }
             if (item.repeatDays != 0) {
                 Icon(Icons.Default.Refresh, contentDescription = "Ismétlődik", Modifier.size(12.dp))

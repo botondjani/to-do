@@ -237,8 +237,13 @@ private fun GeminiSection() {
     val pending by remember { app.db.dao().aiPendingCount() }.collectAsStateWithLifecycle(0)
     val keyInput = rememberTextFieldState()
     var modelInput by remember(model) { mutableStateOf(model) }
+    val speak by remember { app.settings.speak }.collectAsStateWithLifecycle(true)
 
     Section("Gemini (opcionális)")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Hangos válasz: felolvassa a választ és a visszakérdezést", Modifier.weight(1f))
+        Switch(checked = speak, onCheckedChange = { on -> app.scope.launch { app.settings.setSpeak(on) } })
+    }
     Text(
         when {
             key == null -> "Nincs kulcs. Minden működik nélküle is, csak a besorolás és a hangos értelmezés egyszerűbb."

@@ -184,6 +184,21 @@ class GeminiTest {
         assertEquals(LocalDate.of(2026, 12, 24), item.repeatUntil)
     }
 
+    @Test fun stepsAndAQuestionBack() {
+        val shopping = parseAudioAnswer(
+            """{"transcript":"bevásárlás: tej, kenyér","items":[{"kind":"todo","title":"Bevásárlás","steps":["Tej","Kenyér"," "]}]}""",
+        ).items.single()
+        assertEquals(listOf("Tej", "Kenyér"), shopping.steps)
+        val asked = parseAudioAnswer("""{"transcript":"töröld az orvost","items":[],"question":"A fogorvosra vagy a bőrgyógyászra gondolsz?"}""")
+        assertEquals("A fogorvosra vagy a bőrgyógyászra gondolsz?", asked.question)
+    }
+
+    @Test fun photoAndFollowUpPrompts() {
+        assertTrue(audioPrompt(categories, now, "", VoiceData(), photo = true).contains("A csatolt képen"))
+        val followUp = audioPrompt(categories, now, "", VoiceData(), heard = "a fogorvost", history = "Ezt mondtam: \"töröld az orvost\"")
+        assertTrue(followUp.contains("Előzmény") && followUp.contains("töröld az orvost") && followUp.contains("a fogorvost"))
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

@@ -1,5 +1,7 @@
 package io.github.botondjani.todo.capture
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import io.github.botondjani.todo.data.startRepeat
 import android.Manifest
 import android.content.pm.PackageManager
@@ -40,19 +42,25 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Listen → parse → save at once → 3 s quick card (tap: edit, swipe: discard). */
+/** Listen (or a photo) → understand → save at once → quick card (tap: edit, swipe: discard). */
 class CaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { AppTheme { CaptureScreen(onClose = ::finish) } }
+        val photo = intent.getBooleanExtra(EXTRA_PHOTO, false)
+        setContent { AppTheme { CaptureScreen(onClose = ::finish, photo = photo) } }
+    }
+
+    companion object {
+        /** Start with a photo instead of listening. */
+        const val EXTRA_PHOTO = "photo"
     }
 }
 
 private class SpeechError(val code: Int) : Exception("speech $code")
 
 @Composable
-private fun CaptureScreen(onClose: () -> Unit) {
+private fun CaptureScreen(onClose: () -> Unit, photo: Boolean) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val dao = app.db.dao()
@@ -60,7 +68,12 @@ private fun CaptureScreen(onClose: () -> Unit) {
     val currentCategories by rememberUpdatedState(categories)
     val places by remember { dao.places() }.collectAsStateWithLifecycle(emptyList())
     val currentPlaces by rememberUpdatedState(places)
-    var state by remember { mutableStateOf<CaptureState>(CaptureState.Listening()) }
+    var state by remember { mutableStateOf<CaptureState>(if (photo) CaptureState.PickPhoto else CaptureState.Listening()) }
+    /** Set while answering a question Gemini asked back: goes along with the next recording. */
+    var asked by remember { mutableStateOf<CaptureState.Asking?>(null) }
+    val speaker = remember { Speaker(context) }
+    DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
+    val speakOn by remember { app.settings.speak }.collectAsStateWithLifecycle(true)
     var attempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
@@ -85,7 +98,48 @@ private fun CaptureScreen(onClose: () -> Unit) {
 
     // Online with a Gemini key: Gemini hears the recording (works without Android's Hungarian support).
     // Otherwise Android's recognizer + the offline rules; Gemini tidies up later if it can.
+    // A photo: from the camera or the gallery, shrunk, then read by Gemini (in the app's scope, like voice).
+    val photoFile = remember { java.io.File(context.cacheDir, "photo/photo.jpg").apply { parentFile?.mkdirs() } }
+    val photoUri = remember { androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", photoFile) }
+    fun readPhoto(uri: android.net.Uri) {
+        scope.launch {
+            val key = app.settings.geminiKey.first()
+            if (key == null || !isOnline(context)) {
+                state = CaptureState.Failed("Fotóhoz Gemini-kulcs és net kell (Beállítások).")
+                return@launch
+            }
+            state = CaptureState.Thinking
+            val jpeg = withContext(Dispatchers.IO) { shrinkPhoto(context, uri) }
+            if (jpeg == null) {
+                state = CaptureState.Failed("Nem tudtam megnyitni a képet.")
+                return@launch
+            }
+            Voice.run(app, { Voice.understandPhoto(app, key, jpeg) }) { state = it }
+        }
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) readPhoto(photoUri) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::readPhoto) }
+
+    // Gemini asked back: read the question out, then listen for the answer. An answer is read out too.
+    LaunchedEffect(state) {
+        when (val s = state) {
+            is CaptureState.Asking -> {
+                asked = s
+                if (speakOn) speaker.speak(s.question) { attempt++ } else { kotlinx.coroutines.delay(1_500); attempt++ }
+            }
+            is CaptureState.Saved -> {
+                asked = null
+                s.reply?.let { if (speakOn) speaker.speak(it) }
+            }
+            else -> Unit
+        }
+    }
+
     LaunchedEffect(attempt) {
+        if (photo && asked == null) {
+            state = CaptureState.PickPhoto
+            return@LaunchedEffect
+        }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             permission.launch(Manifest.permission.RECORD_AUDIO)
             return@LaunchedEffect
@@ -96,7 +150,8 @@ private fun CaptureScreen(onClose: () -> Unit) {
         val names = knowledgeNames(knowledge)
         if (key != null && online) {
             stopRequested = false
-            state = CaptureState.Listening("Hallgatlak…", manualStop = true)
+            val question = asked
+            state = CaptureState.Listening(question?.question ?: "Hallgatlak…", manualStop = true)
             val recording = recordUtterance(
                 onLevel = { level -> (state as? CaptureState.Listening)?.let { state = it.copy(level = level) } },
                 stop = { stopRequested },
@@ -107,7 +162,7 @@ private fun CaptureScreen(onClose: () -> Unit) {
             }
             state = CaptureState.Thinking
             // In the app's scope: closing this screen doesn't stop it (the result then comes as a notification).
-            Voice.run(app, { Voice.understand(app, key, recording.wav) }) { state = it }
+            Voice.run(app, { Voice.understand(app, key, recording.wav, question?.history) }) { state = it }
             return@LaunchedEffect
         }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -173,6 +228,8 @@ private fun CaptureScreen(onClose: () -> Unit) {
         onRetry = { attempt++ },
         onType = { state = CaptureState.Editing(Item()) },
         onFinish = { stopRequested = true },
+        onCamera = { camera.launch(photoUri) },
+        onGallery = { gallery.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onEdit = {
             (saved?.items?.firstOrNull() ?: saved?.changes?.firstNotNullOfOrNull { it.edited })?.let { item ->
                 // Over the lock screen: editing (which shows categories, places…) only after unlocking.
@@ -217,3 +274,15 @@ private fun CaptureScreen(onClose: () -> Unit) {
         )
     }
 }
+
+/** The photo at [uri] as a JPEG of at most ~1600 px: small enough to send, sharp enough to read. */
+private fun shrinkPhoto(context: android.content.Context, uri: android.net.Uri): ByteArray? = runCatching {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
+    val bitmap = context.contentResolver.openInputStream(uri)?.use {
+        android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return null
+    java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+}.getOrNull()

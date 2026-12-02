@@ -1,5 +1,10 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.KnowledgeDoc
+import io.github.botondjani.todo.data.Place
+import io.github.botondjani.todo.data.Category
+import io.github.botondjani.todo.ai.callGeminiImage
+import io.github.botondjani.todo.data.Step
 import io.github.botondjani.todo.data.startRepeat
 import android.app.Notification
 import android.app.NotificationChannel
@@ -55,38 +60,72 @@ object Voice {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Hangrögzítés eredménye", NotificationManager.IMPORTANCE_HIGH))
     }
 
-    /** Understands [wav] with Gemini and saves the result; Saved or Failed. */
-    suspend fun understand(app: App, key: String, wav: ByteArray): CaptureState {
+    /** What every request needs to know. */
+    private class Request(
+        val knowledge: String,
+        val names: List<String>,
+        val categories: List<Category>,
+        val places: List<Place>,
+        val docs: List<KnowledgeDoc>,
+        val base: VoiceData,
+        val now: LocalDateTime,
+        val model: String,
+    )
+
+    /**
+     * Understands a recording with Gemini and saves the result: Saved, Failed, or Asking (it needs one more answer).
+     * [history]: the earlier recording and the question, when this one answers it.
+     */
+    suspend fun understand(app: App, key: String, wav: ByteArray, history: String? = null): CaptureState = process(app) { c ->
+        // Hungarian names and words the speech model should listen for.
+        val vocabulary = c.names + c.categories.map { it.name } + c.places.map { it.name } + c.docs.flatMap { knowledgeNames(it.text) }
+        // First the speech model (more accurate), then the general model makes sense of the text.
+        // Without the speech model (not available for the key): the general model hears the recording itself.
+        val heard = runCatching { transcribe(key, wav, vocabulary) }.getOrNull()
+        when {
+            heard == null -> callGeminiAudio(key, c.model, wav, audioPrompt(c.categories, c.now, c.knowledge, c.base, history = history))
+            heard.isBlank() -> VoiceAnswer("", emptyList(), null)
+            // Only the document passages that match what was said go along, never whole documents.
+            else -> callGeminiVoiceText(
+                key, c.model,
+                audioPrompt(c.categories, c.now, c.knowledge, c.base.withPassages(relevantPassages(c.docs, history.orEmpty() + " " + heard)), heard, history),
+            )
+        }
+    }
+
+    /** A photo of a note, poster or letter: what's on it becomes todos, deadlines, appointments. */
+    suspend fun understandPhoto(app: App, key: String, jpeg: ByteArray): CaptureState = process(app) { c ->
+        callGeminiImage(key, c.model, jpeg, audioPrompt(c.categories, c.now, c.knowledge, c.base, photo = true))
+    }
+
+    private suspend fun process(app: App, ask: (Request) -> VoiceAnswer): CaptureState {
         val dao = app.db.dao()
         val knowledge = app.settings.knowledge.first()
-        val names = knowledgeNames(knowledge)
-        val categories = dao.categories().first()
-        val places = dao.places().first()
         val docs = dao.docs().first()
-        val base = VoiceData(
-            dao.openTodosNow() + dao.ideas().first(), dao.habits().first(), dao.checklistItems().first(),
-            app.settings.current(), docs.map { it.title },
+        val c = Request(
+            knowledge = knowledge,
+            names = knowledgeNames(knowledge),
+            categories = dao.categories().first(),
+            places = dao.places().first(),
+            docs = docs,
+            base = VoiceData(
+                dao.openTodosNow() + dao.ideas().first(), dao.habits().first(), dao.checklistItems().first(),
+                app.settings.current(), docs.map { it.title },
+            ),
+            now = LocalDateTime.now(),
+            model = app.settings.geminiModel.first(),
         )
-        val now = LocalDateTime.now()
-        val model = app.settings.geminiModel.first()
-        // Hungarian names and words the speech model should listen for.
-        val vocabulary = names + categories.map { it.name } + places.map { it.name } + docs.flatMap { knowledgeNames(it.text) }
-        val answer = runCatching {
-            withContext(Dispatchers.IO) {
-                // First the speech model (more accurate), then the general model makes sense of the text.
-                // Without the speech model (not available for the key): the general model hears the recording itself.
-                val heard = runCatching { transcribe(key, wav, vocabulary) }.getOrNull()
-                when {
-                    heard == null -> callGeminiAudio(key, model, wav, audioPrompt(categories, now, knowledge, base))
-                    heard.isBlank() -> VoiceAnswer("", emptyList(), null)
-                    // Only the document passages that match what was said go along, never whole documents.
-                    else -> callGeminiVoiceText(key, model, audioPrompt(categories, now, knowledge, base.withPassages(relevantPassages(docs, heard)), heard))
-                }
-            }
-        }.getOrElse { return CaptureState.Failed(geminiErrorText(it)) }
+        val answer = runCatching { withContext(Dispatchers.IO) { ask(c) } }.getOrElse { return CaptureState.Failed(geminiErrorText(it)) }
+        val names = c.names
+        val categories = c.categories
+        val now = c.now
+        // Not clear which one was meant: ask back, do nothing yet.
+        if (answer.question != null) {
+            return CaptureState.Asking(answer.question, "Ezt mondtam: \"${answer.transcript}\"\nTe visszakérdeztél: \"${answer.question}\"")
+        }
 
         // A "new" todo that is really an open one being changed becomes an edit (no duplicate).
-        val said = asEdits(answer.items, answer.transcript, base.items)
+        val said = asEdits(answer.items, answer.transcript, c.base.items)
         val zone = ZoneId.systemDefault()
         /** A repeating one starts its series (its first occurrence reminds); others get the usual heads-up. */
         fun withReminder(item: Item) = if (item.repeatDays != 0) {
@@ -94,10 +133,11 @@ object Voice {
         } else {
             item.withReminder(null, Instant.now(), zone)
         }
-        val todos = said.filter { (it.kind == "todo" || it.kind == "idea") && !it.result.title.isNullOrBlank() }.map { ai ->
+        val newOnes = said.filter { (it.kind == "todo" || it.kind == "idea") && !it.result.title.isNullOrBlank() }
+        val todos = newOnes.map { ai ->
             val base = applyResult(Item(type = if (ai.kind == "idea") ItemType.IDEA else ItemType.TODO, title = tidyTitle(ai.result.title!!, names), rawText = answer.transcript), ai.result, categories)
             if (ai.repeatDays != 0 && base.type == ItemType.TODO) {
-                // "Minden reggel emlékeztess…": a series, reminding each day at the asked time.
+                // An asked-for standing task: a series, reminding each day at the asked time.
                 withReminder(base.copy(repeatDays = ai.repeatDays, repeatUntil = ai.repeatUntil, repeatTime = ai.remindAt?.toLocalTime() ?: base.scheduledAt?.toLocalTime()))
             } else {
                 val item = withReminder(base)
@@ -114,12 +154,13 @@ object Voice {
                 until = it.repeatUntil.takeIf { daily },
             )
         }
-        val changes = applyChanges(app, answer.copy(items = said), base, categories, names)
+        val changes = applyChanges(app, answer.copy(items = said), c.base, categories, names)
         return when {
-            todos.isNotEmpty() || checks.isNotEmpty() || changes.isNotEmpty() || answer.reply != null -> save(app, todos, checks, changes, answer.reply)
+            todos.isNotEmpty() || checks.isNotEmpty() || changes.isNotEmpty() || answer.reply != null ->
+                save(app, todos, checks, changes, answer.reply, newOnes.map { it.steps })
             said.any { it.kind in CHANGE_KINDS } -> CaptureState.Failed("Nem találtam meg, melyikről van szó. Mondd a címét is.")
             answer.transcript.isBlank() -> CaptureState.Failed("Nem hallottam semmit. Beszélj közelebb a telefonhoz, vagy nyomd a „Kész”-t, ha végeztél.")
-            else -> parse(answer.transcript, categories, now, places, names).let { parsed ->
+            else -> parse(answer.transcript, categories, now, c.places, names).let { parsed ->
                 if (parsed.morningList) {
                     save(app, emptyList(), listOf(ChecklistItem(title = parsed.title, daily = true)))
                 } else {
@@ -130,9 +171,19 @@ object Voice {
     }
 
     /** Saves at once (the quick card can still edit or discard). [items] already carry their reminders. */
-    suspend fun save(app: App, items: List<Item>, checklist: List<ChecklistItem> = emptyList(), changes: List<Change> = emptyList(), reply: String? = null): CaptureState.Saved {
+    suspend fun save(
+        app: App,
+        items: List<Item>,
+        checklist: List<ChecklistItem> = emptyList(),
+        changes: List<Change> = emptyList(),
+        reply: String? = null,
+        /** Steps for [items], by position. */
+        steps: List<List<String>> = emptyList(),
+    ): CaptureState.Saved {
         val dao = app.db.dao()
-        val saved = items.map { it.copy(id = dao.insert(it)) }
+        val saved = items.mapIndexed { i, item ->
+            item.copy(id = dao.insert(item)).also { s -> steps.getOrNull(i).orEmpty().forEach { dao.insert(Step(itemId = s.id, title = it)) } }
+        }
         val checks = checklist.map { it.copy(id = dao.insertChecklist(it)) }
         return CaptureState.Saved(saved, checks, changes, reply).also { last = it }
     }
@@ -156,6 +207,7 @@ object Voice {
         val (title, text) = when (result) {
             is CaptureState.Saved -> summary(result)
             is CaptureState.Failed -> "Nem sikerült feldolgozni" to result.message
+            is CaptureState.Asking -> "Visszakérdeztem" to "${result.question} Nyisd meg a hangrögzítést, és mondd újra pontosabban."
             else -> return
         }
         // Straight to what was saved or changed, when it's one todo; otherwise the app.

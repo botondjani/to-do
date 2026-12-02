@@ -57,6 +57,10 @@ sealed interface CaptureState {
         val reply: String? = null,
     ) : CaptureState
     data class Editing(val item: Item) : CaptureState
+    /** Gemini asked back; [history] goes with the answer. */
+    data class Asking(val question: String, val history: String) : CaptureState
+    /** Photo mode: camera or gallery. */
+    data object PickPhoto : CaptureState
 }
 
 /** Bottom card over a dimmed screen. Tapping the dim area closes. */
@@ -71,6 +75,8 @@ fun CaptureCard(
     onEdit: () -> Unit,
     onDiscard: () -> Unit,
     onFinish: () -> Unit = {},
+    onCamera: () -> Unit = {},
+    onGallery: () -> Unit = {},
 ) {
     Box(
         Modifier
@@ -96,6 +102,24 @@ fun CaptureCard(
                 is CaptureState.Failed -> Panel { Failed(state.message, onRetry, onType) }
                 is CaptureState.Saved -> SavedCard(state, categories, progress, onEdit, onDiscard)
                 is CaptureState.Editing -> Unit
+                // Asked back: the question is read out, then it listens for the answer.
+                is CaptureState.Asking -> Panel {
+                    Text(state.question, style = MaterialTheme.typography.titleMedium)
+                    Text("Mindjárt hallgatlak…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text("Mégse") }
+                }
+                CaptureState.PickPhoto -> Panel {
+                    Text("Fotóból teendő", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Cetli, plakát, levél, képernyőkép: kiolvasom a teendőket, határidőket, időpontokat.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onGallery) { Text("Kép választása") }
+                        Button(onClick = onCamera) { Text("Fotó készítése") }
+                    }
+                }
             }
         }
     }
