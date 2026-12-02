@@ -1,5 +1,19 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,6 +77,11 @@ fun TodayScreen(
         return
     }
     val byId = categories.associateBy { it.id }
+    var othersOpen by rememberSaveable { mutableStateOf(false) }
+    var doneOpen by rememberSaveable { mutableStateOf(true) }
+    val shown = if (today.isEmpty()) tomorrow.map { it.id }.toSet() else emptySet()
+    val rest = others.filter { it.id !in shown }
+    val todayAll = today + unsorted
     LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 170.dp)) {
         if (checklist.isNotEmpty()) {
             item(key = "checklist") { ChecklistCard(checklist, onChecklistTick) }
@@ -77,10 +96,14 @@ fun TodayScreen(
                 )
             }
         }
-        if (today.isEmpty()) {
-            item { Text(EMPTY, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // One glance: how much of today is done.
+        if (todayAll.isNotEmpty() || doneToday.isNotEmpty()) {
+            item(key = "progress") { DayProgress(open = todayAll.size, done = doneToday.size) }
+        }
+        if (todayAll.isEmpty()) {
+            if (doneToday.isEmpty()) item { Text(EMPTY, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (tomorrow.isNotEmpty()) {
-                item(key = "tomorrowTodos") { SectionTitle("Holnap") }
+                item(key = "tomorrowTodos") { SectionHeader("Holnap", tomorrow.size) }
                 items(tomorrow, key = { "t${it.id}" }) { item ->
                     ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), onDelete = { onDelete(item) })
                 }
@@ -89,18 +112,12 @@ fun TodayScreen(
         items(today, key = { it.id }) { item ->
             ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), onDelete = { onDelete(item) })
         }
-        // Tomorrow comes after today, always.
-        if (tomorrowChecklist.isNotEmpty()) {
-            item(key = "tomorrow") { TomorrowChecklist(tomorrowChecklist, onOpenChecklist) }
-        }
-        if (unsorted.isNotEmpty()) {
-            item(key = "unsorted") { SectionTitle("Ma felírt, még besorolatlan") }
-            items(unsorted, key = { "n${it.id}" }) { item ->
-                ItemRow(item, null, now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), hint = "Koppints a besoroláshoz", onDelete = { onDelete(item) })
-            }
+        // Written down today without date or category: part of today, with a nudge to sort it.
+        items(unsorted, key = { "n${it.id}" }) { item ->
+            ItemRow(item, null, now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), hint = "Még besorolatlan – koppints rá", onDelete = { onDelete(item) })
         }
         if (todayHabits.isNotEmpty()) {
-            item(key = "habits") { SectionTitle("Szokások") }
+            item(key = "habits") { SectionHeader("Szokások", todayHabits.size) }
             items(todayHabits, key = { "h${it.id}" }) { habit ->
                 HabitRow(
                     habit, byId[habit.categoryId], habitDone[habit.id].orEmpty(), runningHabitId == habit.id,
@@ -108,28 +125,59 @@ fun TodayScreen(
                 )
             }
         }
-        val shown = if (today.isEmpty()) tomorrow.map { it.id }.toSet() else emptySet()
-        val rest = others.filter { it.id !in shown }
+        // Tomorrow comes after today, always.
+        if (tomorrowChecklist.isNotEmpty()) {
+            item(key = "tomorrow") { TomorrowChecklist(tomorrowChecklist, onOpenChecklist) }
+        }
         if (rest.isNotEmpty()) {
-            item(key = "others") { SectionTitle("Többi teendő (${rest.size})") }
-            items(rest, key = { "o${it.id}" }) { item ->
-                ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), onDelete = { onDelete(item) })
+            item(key = "others") { SectionHeader("Többi teendő", rest.size, othersOpen) { othersOpen = !othersOpen } }
+            if (othersOpen) {
+                items(rest, key = { "o${it.id}" }) { item ->
+                    ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), onDelete = { onDelete(item) })
+                }
             }
         }
         if (doneToday.isNotEmpty()) {
-            item(key = "done") { SectionTitle("Ma kész (${doneToday.size})") }
-            items(doneToday, key = { "d${it.id}" }) { item ->
-                DoneRow(item, { onClick(item) }, { onReopen(item) }, Modifier.animateItem())
+            item(key = "done") { SectionHeader("Ma kész", doneToday.size, doneOpen) { doneOpen = !doneOpen } }
+            if (doneOpen) {
+                items(doneToday, key = { "d${it.id}" }) { item ->
+                    DoneRow(item, { onClick(item) }, { onReopen(item) }, Modifier.animateItem())
+                }
             }
         }
     }
 }
 
+/** "3 maradt · 2 kész" with a thin bar. */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.titleLarge,
-    )
+private fun DayProgress(open: Int, done: Int) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            if (open == 0) "Mára minden kész." else listOfNotNull("$open maradt", "$done kész".takeIf { done > 0 }).joinToString(" · "),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LinearProgressIndicator(progress = { done.toFloat() / (open + done) }, Modifier.fillMaxWidth(), drawStopIndicator = {})
+    }
+}
+
+/** A small section header with its count; tappable to fold when [expanded] is given. */
+@Composable
+private fun SectionHeader(text: String, count: Int, expanded: Boolean? = null, onToggle: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier)
+            .padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("$text · $count", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (expanded != null) {
+            Icon(
+                if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Összecsukás" else "Kinyitás",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }

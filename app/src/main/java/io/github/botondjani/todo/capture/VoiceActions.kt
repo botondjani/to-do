@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.startRepeat
 import io.github.botondjani.todo.data.reopen
 import io.github.botondjani.todo.data.complete
@@ -182,6 +183,36 @@ private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, c
                     }
                 }
             }
+        }
+    }
+}
+
+/** Words that mean "change it", not "write down a new one". */
+private val editVerbs = listOf(
+    "tedd", "rakd", "helyezd", "vidd", "módosít", "változtas", "állítsd", "nevezd", "sorold", "told", "halaszd",
+    "legyen", "kerüljön", "csináld", "adj",
+)
+
+/**
+ * Gemini sometimes answers "todo" when an open one was meant ("a fogorvost tedd át holnapra"): such a todo becomes
+ * an edit of the open one, always when the titles are the same, on a looser match when the recording sounds like a change.
+ */
+fun asEdits(said: List<AiItem>, transcript: String, items: List<Item>): List<AiItem> {
+    val changing = transcript.lowercase().split(Regex("\\s+")).any { w -> editVerbs.any { w.startsWith(it) } }
+    return said.map { ai ->
+        val title = ai.result.title
+        if (ai.kind != "todo" || ai.repeatDays != 0 || title == null) return@map ai
+        val wanted = stems(title)
+        if (wanted.isEmpty()) return@map ai
+        val best = items.filter { it.type == ItemType.TODO }.maxByOrNull { (stems(it.title) intersect wanted).size } ?: return@map ai
+        val have = stems(best.title)
+        val overlap = (have intersect wanted).size.toDouble()
+        val same = overlap == maxOf(have.size, wanted.size).toDouble()
+        val close = overlap / wanted.size >= 0.5
+        if (same || (changing && close)) {
+            ai.copy(kind = "edit", targetId = best.id, targetTitle = best.title, result = ai.result.copy(title = null))
+        } else {
+            ai
         }
     }
 }

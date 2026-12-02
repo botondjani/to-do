@@ -85,7 +85,8 @@ object Voice {
             }
         }.getOrElse { return CaptureState.Failed(geminiErrorText(it)) }
 
-        val said = answer.items
+        // A "new" todo that is really an open one being changed becomes an edit (no duplicate).
+        val said = asEdits(answer.items, answer.transcript, base.items)
         val zone = ZoneId.systemDefault()
         /** A repeating one starts its series (its first occurrence reminds); others get the usual heads-up. */
         fun withReminder(item: Item) = if (item.repeatDays != 0) {
@@ -113,7 +114,7 @@ object Voice {
                 until = it.repeatUntil.takeIf { daily },
             )
         }
-        val changes = applyChanges(app, answer, base, categories, names)
+        val changes = applyChanges(app, answer.copy(items = said), base, categories, names)
         return when {
             todos.isNotEmpty() || checks.isNotEmpty() || changes.isNotEmpty() || answer.reply != null -> save(app, todos, checks, changes, answer.reply)
             said.any { it.kind in CHANGE_KINDS } -> CaptureState.Failed("Nem találtam meg, melyikről van szó. Mondd a címét is.")

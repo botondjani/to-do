@@ -290,7 +290,8 @@ private fun voiceRules(source: String) = """
       („Bence felhívása”), scheduled_at az az időpont, remind_at ugyanaz, deadline null.
     Meglévők: target_id a fenti listák id-ja, target_title az elem címe pontosan úgy, ahogy a listában áll.
     FONTOS: ha egy meglévő elemről beszélek (átsorolás, törlés, prioritás, határidő, kész), SOHA ne hozz létre új "todo"-t
-    (pl. „X törlése” vagy „X áthelyezése” címmel) – azt a meglévőt módosítsd.
+    (pl. „X törlése” vagy „X áthelyezése” címmel) – azt a meglévőt módosítsd. Ha a mondott dolog már szerepel a listában
+    (ugyanaz vagy nagyon hasonló cím), az a meglévő módosítása ("edit"), nem új teendő.
     - "edit": teendő vagy ötlet módosítása. Csak a változó mezőket add meg, a többi null; title csak ha átnevezem.
       remind_at, ha emlékeztetőt kérek rá. Példák:
       „a fogorvost tedd át az Otthon kategóriába” → {"kind":"edit","target_id":12,"target_title":"Fogorvos","category":"Otthon"}

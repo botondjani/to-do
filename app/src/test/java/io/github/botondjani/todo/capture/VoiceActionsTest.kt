@@ -61,4 +61,19 @@ class VoiceActionsTest {
         assertEquals(0b101, days.days)
         assertEquals(io.github.botondjani.todo.data.Frequency.DAILY, habitFrom(ai("habit"), "Olvasás", null).frequency)
     }
+
+    private fun todo(title: String) = io.github.botondjani.todo.ai.AiItem("todo", io.github.botondjani.todo.ai.AiResult(title, null, null, null, null, null), null)
+
+    /** "Change it" said as if it were new: becomes an edit of the open one, not a second copy. */
+    @Test fun changeIsNotADuplicate() {
+        val moved = asEdits(listOf(todo("Fogorvos")), "a fogorvost tedd át holnapra", items).single()
+        assertEquals("edit", moved.kind)
+        assertEquals(1L, moved.targetId)
+        assertNull(moved.result.title) // not renamed
+        // Same title even without a "change" word: still the open one.
+        assertEquals("edit", asEdits(listOf(todo("Óraterv kinyomtatása Panninak")), "óraterv kinyomtatása panninak holnapig", items).single().kind)
+        // Something new stays new.
+        assertEquals("todo", asEdits(listOf(todo("Bevásárlás")), "holnap bevásárlás", items).single().kind)
+        assertEquals("todo", asEdits(listOf(todo("Óraterv leadása")), "holnap le kell adni az óratervet", items).single().kind)
+    }
 }
