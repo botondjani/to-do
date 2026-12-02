@@ -20,7 +20,11 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
+import kotlin.math.roundToLong
 import java.time.ZoneOffset
+
+data class AiUsage(val calls: Int, val usd: Double)
 
 private val Context.dataStore by preferencesDataStore("settings")
 
@@ -40,6 +44,9 @@ private object Keys {
     val lockMic = booleanPreferencesKey("lock_mic")
     val speak = booleanPreferencesKey("speak_answers")
     val quickChecked = booleanPreferencesKey("quick_checked")
+    val usageMonth = stringPreferencesKey("usage_month")
+    val usageCalls = intPreferencesKey("usage_calls")
+    val usageMicros = longPreferencesKey("usage_micro_usd")
     val geminiKey = stringPreferencesKey("gemini_key") // encrypted, see Secret
     val geminiModel = stringPreferencesKey("gemini_model")
     fun on(name: String) = booleanPreferencesKey("${name}_on")
@@ -77,6 +84,24 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setQuickChecked() {
         context.dataStore.edit { it[Keys.quickChecked] = true }
+    }
+
+    /** Gemini calls this month and their estimated paid-tier price. */
+    val aiUsage: Flow<AiUsage> = context.dataStore.data.map {
+        if (it[Keys.usageMonth] == YearMonth.now().toString()) AiUsage(it[Keys.usageCalls] ?: 0, (it[Keys.usageMicros] ?: 0L) / 1e6) else AiUsage(0, 0.0)
+    }
+
+    suspend fun addUsage(usd: Double) {
+        context.dataStore.edit {
+            val month = YearMonth.now().toString()
+            if (it[Keys.usageMonth] != month) {
+                it[Keys.usageMonth] = month
+                it[Keys.usageCalls] = 0
+                it[Keys.usageMicros] = 0L
+            }
+            it[Keys.usageCalls] = (it[Keys.usageCalls] ?: 0) + 1
+            it[Keys.usageMicros] = (it[Keys.usageMicros] ?: 0L) + (usd * 1e6).roundToLong()
+        }
     }
 
     /** Answers and questions of the voice assistant read out loud. */

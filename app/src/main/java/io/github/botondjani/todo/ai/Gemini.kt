@@ -530,6 +530,29 @@ fun parseTranscript(body: String): String {
 /** [vocabulary]: names and words to listen for (Panni, category names…). */
 fun transcribe(key: String, wav: ByteArray, vocabulary: List<String>): String =
     parseTranscript(request(key, URL("$API/interactions"), transcribeBody(wav, vocabulary)))
+        .also { onUsage?.invoke(transcribeCost(wav.size)) }
+
+/** Paid-tier list prices, USD per 1M tokens: input, output (thinking included). December 2026. */
+private val PRICES = mapOf(
+    "gemini-3.5-flash-lite" to (0.30 to 2.50),
+    "gemini-3.1-flash-lite" to (0.25 to 1.50),
+    "gemini-2.5-flash-lite" to (0.10 to 0.40),
+)
+
+/** Estimated USD of one generateContent answer, from its usageMetadata; unknown models priced as 3.5 Flash-Lite. */
+fun callCost(model: String, responseBody: String): Double {
+    val usage = runCatching { JSONObject(responseBody).getJSONObject("usageMetadata") }.getOrNull() ?: return 0.0
+    val (input, output) = PRICES[model] ?: PRICES.getValue("gemini-3.5-flash-lite")
+    val outTokens = usage.optInt("candidatesTokenCount") + usage.optInt("thoughtsTokenCount")
+    return (usage.optInt("promptTokenCount") * input + outTokens * output) / 1e6
+}
+
+/** gemini-3.5-transcribe: about $0.005 per audio minute, input and text output together. [wavBytes]: 16 kHz, 16 bit mono. */
+fun transcribeCost(wavBytes: Int): Double = (wavBytes - 44).coerceAtLeast(0) / 32_000.0 / 60 * 0.005
+
+/** Every billed call reports its estimated USD here (the app adds it to the monthly counter). */
+@Volatile
+var onUsage: ((Double) -> Unit)? = null
 
 fun parseAudioAnswer(text: String): VoiceAnswer {
     val json = JSONObject(text)
@@ -682,11 +705,12 @@ private fun post(key: String, configured: String, body: String): String {
         val url = URL("$API/models/$model:generateContent")
         try {
             try {
-                request(key, url, body)
+                request(key, url, body).also { onUsage?.invoke(callCost(model, it)) }
             } catch (e: AiRejected) {
                 val schemaRefused = e.code == 400 && body.contains("responseJsonSchema") && !e.message.orEmpty().contains("model", ignoreCase = true)
                 if (!schemaRefused) throw e
                 request(key, url, JSONObject(body).apply { optJSONObject("generationConfig")?.remove("responseJsonSchema") }.toString())
+                    .also { onUsage?.invoke(callCost(model, it)) }
             }
         } catch (e: AiRejected) {
             throw AiRejected(e.code, "${e.message} (modell: $model)") // say which model failed

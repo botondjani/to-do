@@ -1,5 +1,6 @@
 package io.github.botondjani.todo
 
+import io.github.botondjani.todo.ai.onUsage
 import io.github.botondjani.todo.data.looksQuick
 import android.app.Application
 import androidx.room.Room
@@ -34,6 +35,7 @@ class App : Application() {
         ChecklistNotifier.createChannel(this)
         io.github.botondjani.todo.capture.Voice.createChannel(this)
         io.github.botondjani.todo.capture.LockMic.createChannel(this)
+        onUsage = { usd -> scope.launch { settings.addUsage(usd) } }
         // Once: the open todos from before "Gyors" get it too when they sound like a few minutes.
         scope.launch {
             if (!settings.quickChecked()) {

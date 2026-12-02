@@ -1,5 +1,8 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.AiUsage
+import java.util.Locale
+import kotlin.math.roundToInt
 import android.Manifest
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -238,6 +241,7 @@ private fun GeminiSection() {
     val keyInput = rememberTextFieldState()
     var modelInput by remember(model) { mutableStateOf(model) }
     val speak by remember { app.settings.speak }.collectAsStateWithLifecycle(true)
+    val usage by remember { app.settings.aiUsage }.collectAsStateWithLifecycle(AiUsage(0, 0.0))
 
     Section("Gemini (opcionális)")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -260,6 +264,7 @@ private fun GeminiSection() {
     } else {
         TextButton(onClick = { app.scope.launch { app.settings.setGeminiKey(null) } }) { Text("Kulcs törlése") }
     }
+    Text("Ebben a hónapban: ${usageText(usage)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = modelInput,
@@ -272,6 +277,12 @@ private fun GeminiSection() {
             Text("Mentés")
         }
     }
+}
+
+/** "42 hívás · kb. 0,15 $ (≈ 53 Ft)"; at about 350 Ft/$, the paid-tier price (a free key costs nothing). */
+fun usageText(usage: AiUsage): String {
+    val usd = String.format(Locale.ROOT, "%.2f", usage.usd).replace('.', ',')
+    return "${usage.calls} hívás · kb. $usd $ (≈ ${(usage.usd * 350).roundToInt()} Ft). Fizetős áron, ingyenes kulccsal 0 Ft."
 }
 
 @Composable
