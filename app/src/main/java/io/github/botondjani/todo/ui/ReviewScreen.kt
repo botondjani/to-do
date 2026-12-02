@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.stuckTodos
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -73,6 +74,7 @@ fun ReviewScreen(
     onDoneItem: (Item) -> Unit,
     onShare: (title: String, subtitle: String, lines: List<ShareLine>) -> Unit,
     onMessage: (String) -> Unit,
+    onDeleteItem: (Item) -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as App
     val dao = app.db.dao()
@@ -130,7 +132,22 @@ fun ReviewScreen(
         if (inbox.isEmpty()) item { Note("Üres. Így szép.") }
         items(inbox, key = { "i${it.id}" }) { ItemRow(it, null, now, { onEditItem(it) }, { onDoneItem(it) }, hint = "Koppints a besoroláshoz") }
 
-        item { Step(5, "Jövő hét fókusza") }
+        // Stuck: decide now — a day, smaller steps, or gone.
+        val stuck = stuckTodos(all, now)
+        item { Step(5, "Elakadt teendők (${stuck.size})") }
+        if (stuck.isEmpty()) item { Note("Semmi nem ragadt be.") }
+        items(stuck, key = { "s${it.id}" }) { item ->
+            Column {
+                ItemRow(item, categories.firstOrNull { c -> c.id == item.categoryId }, now, { onEditItem(item) }, { onDoneItem(item) }, hint = "Egy hete itt van. Mi legyen vele?")
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { app.scope.launch { dao.upsert(item.copy(deadlineDate = now.toLocalDate().plusDays(1), postponeCount = 0)) } }) { Text("Holnapra") }
+                    TextButton(onClick = { onEditItem(item) }) { Text("Kisebbre bontom") }
+                    TextButton(onClick = { onDeleteItem(item) }) { Text("Töröld") }
+                }
+            }
+        }
+
+        item { Step(6, "Jövő hét fókusza") }
         item {
             OutlinedTextField(
                 value = focus,

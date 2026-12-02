@@ -1,5 +1,9 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.runtime.DisposableEffect
 import io.github.botondjani.todo.data.paused
 import androidx.compose.material.icons.filled.Place
 import io.github.botondjani.todo.data.mapsUri
@@ -147,6 +151,7 @@ fun ItemEditor(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
             )
+            item.audioFile?.let { path -> AudioNote(path) { item = item.copy(audioFile = null).also { java.io.File(path).delete() } } }
             // Steps right under the title: they're part of what the todo is.
             if (item.type == ItemType.TODO && initial.id != 0L) StepsSection(initial.id)
             Field("Kategória") { CategoryChips(categories, item.categoryId, "Nincs", { item = item.copy(categoryId = it) }) }
@@ -369,6 +374,39 @@ fun ItemEditor(
 }
 
 private enum class Picker { DEADLINE_DATE, DEADLINE_TIME, APPOINTMENT_DATE, APPOINTMENT_TIME, REPEAT_TIME, PAUSE_UNTIL }
+
+/** The voice note kept with the todo ("ezt mentsd el"): play, stop, or throw away. */
+@Composable
+private fun AudioNote(path: String, onRemove: () -> Unit) {
+    var player by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    DisposableEffect(path) { onDispose { player?.release() } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Hangjegyzet", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        IconButton(onClick = {
+            val playing = player
+            if (playing != null) {
+                playing.release()
+                player = null
+            } else {
+                player = runCatching {
+                    android.media.MediaPlayer().apply {
+                        setDataSource(path)
+                        setOnCompletionListener { release(); player = null }
+                        prepare()
+                        start()
+                    }
+                }.getOrNull()
+            }
+        }) {
+            if (player != null) {
+                Icon(painterResource(R.drawable.ic_stop), contentDescription = "Megállítás")
+            } else {
+                Icon(Icons.Default.PlayArrow, contentDescription = "Lejátszás")
+            }
+        }
+        IconButton(onClick = onRemove) { Icon(Icons.Default.Close, contentDescription = "Hangjegyzet törlése") }
+    }
+}
 
 /** Small steps inside a saved todo: ticked, added and removed at once (no "Mentés" needed). */
 @Composable

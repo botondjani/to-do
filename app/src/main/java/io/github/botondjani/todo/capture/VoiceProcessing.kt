@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.itemFromShared
 import java.time.LocalDate
 import io.github.botondjani.todo.data.Goal
 import io.github.botondjani.todo.data.Habit
@@ -79,7 +80,7 @@ object Voice {
      * Understands a recording with Gemini and saves the result: Saved, Failed, or Asking (it needs one more answer).
      * [history]: the earlier recording and the question, when this one answers it.
      */
-    suspend fun understand(app: App, key: String, wav: ByteArray, history: String? = null, kind: String? = null): CaptureState = process(app, kind) { c ->
+    suspend fun understand(app: App, key: String, wav: ByteArray, history: String? = null, kind: String? = null): CaptureState = process(app, kind, wav) { c ->
         // Hungarian names and words the speech model should listen for.
         val vocabulary = c.names + c.categories.map { it.name } + c.places.map { it.name } + c.docs.flatMap { knowledgeNames(it.text) }
         // First the speech model (more accurate), then the general model makes sense of the text.
@@ -95,6 +96,14 @@ object Voice {
             )
         }
     }
+
+    /** Text shared from another app (a message, a link, a Maps place): what to do with it. */
+    suspend fun understandText(app: App, key: String, text: String): CaptureState = process(app, null) { c ->
+        callGeminiVoiceText(key, c.model, audioPrompt(c.categories, c.now, c.knowledge, c.base, heard = text, shared = true))
+    }
+
+    /** Without Gemini: a Maps link becomes the location, the rest the title (as in [itemFromShared]). */
+    suspend fun saveShared(app: App, text: String): CaptureState.Saved = save(app, listOf(itemFromShared(text).copy(aiPending = true)))
 
     /** A photo of a note, poster or letter: what's on it becomes todos, deadlines, appointments. */
     suspend fun understandPhoto(app: App, key: String, jpeg: ByteArray, kind: String? = null): CaptureState = process(app, kind) { c ->
@@ -127,7 +136,8 @@ object Voice {
         }
     }
 
-    private suspend fun process(app: App, kind: String?, ask: (Request) -> VoiceAnswer): CaptureState {
+    /** [wav]: the recording, kept with the new todos if asked ("ezt mentsd el"). */
+    private suspend fun process(app: App, kind: String?, wav: ByteArray? = null, ask: (Request) -> VoiceAnswer): CaptureState {
         val dao = app.db.dao()
         val knowledge = app.settings.knowledge.first()
         val docs = dao.docs().first()
@@ -142,6 +152,7 @@ object Voice {
                 app.settings.current(), docs.map { it.title },
                 doneToday = dao.doneSinceNow(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()),
                 steps = dao.steps().first().groupBy { it.itemId },
+                checklistTicked = dao.checklistTicks().first().filter { it.date == LocalDate.now() }.map { it.itemId }.toSet(),
             ),
             now = LocalDateTime.now(),
             model = app.settings.geminiModel.first(),
@@ -165,6 +176,9 @@ object Voice {
             item.withReminder(null, Instant.now(), zone)
         }
         val newOnes = said.filter { (it.kind == "todo" || it.kind == "idea") && !it.result.title.isNullOrBlank() }
+        val audio = wav?.takeIf { answer.keepAudio }?.let { bytes ->
+            java.io.File(app.filesDir, "audio/${System.currentTimeMillis()}.wav").apply { parentFile?.mkdirs(); writeBytes(bytes) }.path
+        }
         val todos = newOnes.map { ai ->
             val base = applyResult(
                 Item(
@@ -184,7 +198,7 @@ object Voice {
                 // An explicitly asked reminder ("reggel szólj") wins over the deadline heads-up.
                 ai.remindAt?.atZone(zone)?.toInstant()?.takeIf { it > Instant.now() }?.let { item.copy(remindAt = it) } ?: item
             }
-        }
+        }.map { it.copy(audioFile = audio) }
         val checks = said.filter { it.kind == "checklist" && !it.result.title.isNullOrBlank() }.map {
             val daily = it.repeatDays != 0 // "minden reggel": every morning (until a day, if said)
             ChecklistItem(

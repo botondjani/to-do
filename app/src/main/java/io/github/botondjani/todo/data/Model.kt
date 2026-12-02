@@ -64,6 +64,8 @@ data class Item(
     val location: String? = null,
     /** A repeating todo on hold (holiday): no occurrence until after this day. */
     val pausedUntil: LocalDate? = null,
+    /** The voice note it was said in, kept on request ("ezt mentsd el"): a WAV in the app's files. */
+    val audioFile: String? = null,
 )
 
 /** A saved place for arrival reminders ("Jelenlegi helyem mentése"). */

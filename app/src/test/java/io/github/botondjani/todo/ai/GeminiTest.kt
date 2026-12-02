@@ -221,6 +221,19 @@ class GeminiTest {
         assertTrue(p.substringAfter("MA MÁR KÉSZ").contains("Bevásárlás"))
     }
 
+    @Test fun keepTheRecordingWhenAsked() {
+        assertTrue(parseAudioAnswer("""{"transcript":"holnap fogorvos, ezt mentsd el","items":[],"keep_audio":true}""").keepAudio)
+        assertEquals(false, parseAudioAnswer("""{"transcript":"holnap fogorvos","items":[]}""").keepAudio)
+    }
+
+    @Test fun sharedTextAndTodaysMorningList() {
+        val shared = audioPrompt(categories, now, "", VoiceData(), heard = "https://example.com/cikk", shared = true)
+        assertTrue(shared.contains("Ezt osztottam meg"))
+        val keys = io.github.botondjani.todo.data.ChecklistItem(5, "Kulcs", daily = true)
+        val p = audioPrompt(categories, now, "", VoiceData(checklist = listOf(keys), checklistTicked = setOf(5)))
+        assertTrue(p.contains("5 | Kulcs | minden nap | ma: megvan"))
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

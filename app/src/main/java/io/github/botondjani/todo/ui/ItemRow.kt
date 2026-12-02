@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.Edit
 import io.github.botondjani.todo.data.locationLabel
@@ -169,7 +170,7 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
     val place = item.placeId?.let { LocalPlaces.current[it] }
     val steps = LocalSteps.current[item.id]
     if (!showsPriority && category == null && item.deadlineDate == null && item.scheduledAt == null && place == null && steps == null &&
-        item.location == null && item.note.isBlank()
+        item.location == null && item.note.isBlank() && item.audioFile == null
     ) return
     val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -194,6 +195,7 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
                 }
             }
             if (item.note.isNotBlank()) Icon(Icons.Default.Edit, contentDescription = "Van megjegyzés", Modifier.size(12.dp))
+            if (item.audioFile != null) Icon(painterResource(io.github.botondjani.todo.R.drawable.ic_mic), contentDescription = "Van hangjegyzet", Modifier.size(12.dp))
             steps?.let { (done, all) ->
                 Icon(Icons.Default.CheckCircle, contentDescription = "Lépések", Modifier.size(12.dp))
                 Text("$done/$all")

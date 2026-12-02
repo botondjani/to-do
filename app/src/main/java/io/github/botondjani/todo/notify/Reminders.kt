@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.notify
 
+import io.github.botondjani.todo.data.stuckTodos
 import io.github.botondjani.todo.data.complete
 import io.github.botondjani.todo.data.rolledForward
 import android.app.AlarmManager
@@ -100,7 +101,7 @@ object Reminders {
             }
             val review = nextReviewAt(now, settings.reviewDay, settings.reviewTime, settings.lastReview)
             if (settings.reviewOn && review <= now) {
-                postReview(context)
+                postReview(context, stuckTodos(items, now).size)
                 app.settings.update { it.copy(lastReview = review.toLocalDate()) }
             }
         }
@@ -192,7 +193,7 @@ object Reminders {
         context.getSystemService(NotificationManager::class.java).notify(EVENING_ID, notification)
     }
 
-    private fun postReview(context: Context) {
+    private fun postReview(context: Context, stuck: Int) {
         if (!canNotify(context)) return
         val open = PendingIntent.getActivity(
             context, REVIEW_ID,
@@ -202,7 +203,7 @@ object Reminders {
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Heti összegzés")
-            .setContentText("Öt perc, és tiszta a jövő hét.")
+            .setContentText("Öt perc, és tiszta a jövő hét." + if (stuck > 0) " $stuck elakadt teendő vár döntésre." else "")
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()

@@ -1,11 +1,13 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.notify.withReminder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import io.github.botondjani.todo.data.whatNow
 import io.github.botondjani.todo.data.NowPick
 import io.github.botondjani.todo.data.upcomingChecklist
-import io.github.botondjani.todo.data.itemFromShared
 import io.github.botondjani.todo.data.checklistEditDate
 import io.github.botondjani.todo.data.checklistMorning
 import io.github.botondjani.todo.data.reopen
@@ -116,11 +118,13 @@ enum class Screen(val title: String, val icon: ImageVector, val group: String) {
     TODAY("Ma", Icons.Default.Home, "Napi"),
     CHECKLIST("Reggeli lista", Icons.Default.Notifications, "Napi"),
     ALL("Összes", Icons.AutoMirrored.Filled.List, "Napi"),
+    CALENDAR("Naptár", Icons.Default.DateRange, "Napi"),
     INBOX("Beérkezett", Icons.Default.Email, "Napi"),
+    SEARCH("Keresés", Icons.Default.Search, "Napi"),
     HABITS("Szokások", Icons.Default.Refresh, "Hosszabb távon"),
     GOALS("Célok", Icons.Default.Star, "Hosszabb távon"),
     IDEAS("Ötletek", Icons.Default.Create, "Hosszabb távon"),
-    REVIEW("Heti összegzés", Icons.Default.DateRange, "Visszanézés"),
+    REVIEW("Heti összegzés", Icons.Default.Info, "Visszanézés"),
     TROPHIES("Trófeafal", Icons.Default.ThumbUp, "Visszanézés"),
     CATEGORIES("Kategóriák", Icons.Default.Build, "Beállítás"),
     SETTINGS("Beállítások", Icons.Default.Settings, "Beállítás"),
@@ -138,8 +142,6 @@ fun AppRoot(
     onReviewOpened: () -> Unit = {},
     openNew: Boolean = false,
     onNewOpened: () -> Unit = {},
-    shared: String? = null,
-    onSharedOpened: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as App
@@ -157,6 +159,7 @@ fun AppRoot(
     val achievements by remember { dao.achievements() }.collectAsStateWithLifecycle(null)
     val places by remember { dao.places() }.collectAsStateWithLifecycle(emptyList())
     val allSteps by remember { dao.steps() }.collectAsStateWithLifecycle(emptyList())
+    val allItems by remember { dao.allItems() }.collectAsStateWithLifecycle(emptyList())
     val checklist by remember { dao.checklistItems() }.collectAsStateWithLifecycle(emptyList())
     val checklistTicks by remember { dao.checklistTicks() }.collectAsStateWithLifecycle(emptyList())
     val notifySettings by remember { app.settings.notify }.collectAsStateWithLifecycle(null)
@@ -288,14 +291,6 @@ fun AppRoot(
         }
     }
 
-    LaunchedEffect(shared) {
-        shared?.let {
-            screen = Screen.TODAY
-            editing = itemFromShared(it)
-            onSharedOpened()
-        }
-    }
-
     LaunchedEffect(openReview) {
         if (openReview) {
             screen = Screen.REVIEW
@@ -396,6 +391,9 @@ fun AppRoot(
                             }
                             if (shareable != null) {
                                 IconButton(onClick = { sharing = shareable }) { Icon(Icons.Default.Share, contentDescription = "Megosztás képként") }
+                            }
+                            if (screen != Screen.SEARCH && screen != Screen.SETTINGS) {
+                                IconButton(onClick = { screen = Screen.SEARCH }) { Icon(Icons.Default.Search, contentDescription = "Keresés") }
                             }
                             IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, contentDescription = "Menü") }
                         },
@@ -574,10 +572,28 @@ fun AppRoot(
                         onDoneItem = ::complete,
                         onShare = { title, subtitle, lines -> sharing = Triple(title, subtitle, lines) },
                         onMessage = ::message,
+                        onDeleteItem = ::delete,
                     )
                     Screen.IDEAS -> list(ideas, "Még nincs ötlet. Majd jön.", false)
                     Screen.CATEGORIES -> CategoryList(categories) { editingCategory = it }
                     Screen.SETTINGS -> SettingsScreen()
+                    Screen.SEARCH -> SearchScreen(
+                        allItems, categories, allSteps.groupBy { it.itemId }, now,
+                        onClick = { editing = it },
+                        onDone = ::complete,
+                        onReopen = { item -> write { reopen(item) } },
+                    )
+                    Screen.CALENDAR -> CalendarScreen(
+                        todos.orEmpty(), categories, now,
+                        onClick = { editing = it },
+                        onDone = ::complete,
+                        onMove = { item, day ->
+                            // An appointment keeps its time, a deadline its time of day.
+                            val moved = if (item.scheduledAt != null) item.copy(scheduledAt = day.atTime(item.scheduledAt.toLocalTime())) else item.copy(deadlineDate = day)
+                            write { upsert(moved.withReminder(item, Instant.now(), java.time.ZoneId.systemDefault())) }
+                            message("Áthelyezve: ${dateLabel(day, now.toLocalDate())}")
+                        },
+                    )
                 }
             }
         }

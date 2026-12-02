@@ -8,6 +8,7 @@ import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.Passage
 import io.github.botondjani.todo.data.Step
+import io.github.botondjani.todo.data.checklistFor
 import io.github.botondjani.todo.data.displayedPriority
 import io.github.botondjani.todo.data.isForToday
 import io.github.botondjani.todo.data.sortedForDisplay
@@ -197,6 +198,8 @@ data class VoiceAnswer(
     val reply: String?,
     val settings: List<SettingChange> = emptyList(),
     val question: String? = null,
+    /** "Ezt mentsd el": keep the recording with what it made. */
+    val keepAudio: Boolean = false,
 )
 
 /** Asked by name, so a close match will do ("otthoni" → Otthon). */
@@ -220,7 +223,7 @@ fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
 
 val VOICE_KINDS = listOf(
     "todo", "idea", "checklist", "goal", "edit", "done", "delete", "habit", "habit_done", "checklist_delete", "knowledge",
-    "step_done", "pause", "resume",
+    "step_done", "pause", "resume", "checklist_done",
 )
 val SETTING_NAMES = listOf("mute", "night", "work", "evening", "review", "checklist")
 
@@ -264,6 +267,7 @@ private val audioSchema: JSONObject = run {
                 .put("items", JSONObject().put("type", "array").put("items", item))
                 .put("reply", nullable("string"))
                 .put("question", nullable("string"))
+                .put("keep_audio", JSONObject().put("type", "boolean"))
                 .put("settings", JSONObject().put("type", "array").put("items", settingSchema)),
         )
         .put("required", JSONArray().put("transcript").put("items"))
@@ -281,8 +285,10 @@ class VoiceData(
     val doneToday: List<Item> = emptyList(),
     /** Steps per todo id, so one can be ticked by voice ("a tejet megvettem"). */
     val steps: Map<Long, List<Step>> = emptyMap(),
+    /** This morning's checklist items already ticked ("mit vigyek ma?", "megvan a kulcs"). */
+    val checklistTicked: Set<Long> = emptySet(),
 ) {
-    fun withPassages(found: List<Passage>) = VoiceData(items, habits, checklist, settings, docTitles, found, doneToday, steps)
+    fun withPassages(found: List<Passage>) = VoiceData(items, habits, checklist, settings, docTitles, found, doneToday, steps, checklistTicked)
 }
 
 /**
@@ -302,8 +308,12 @@ fun audioPrompt(
     photo: Boolean = false,
     /** The screen it was started from: what to make when nothing else is clear ("habit", "goal", "checklist", "idea"). */
     kind: String? = null,
+    /** [heard] was shared from another app (text, a link, a message), not said. */
+    shared: Boolean = false,
 ): String {
     val source = when {
+        shared -> "Ezt osztottam meg egy másik appból: \"$heard\". Vedd fel belőle, amit tennem kell vele (egy link: a title az, " +
+            "amit csinálni kell vele, pl. „Elolvasni: …”, a link a note-ba; Google Maps link: location; egy cikk vagy ötlet: kind \"idea\"). Ebben"
         photo -> "A csatolt képen (cetli, plakát, levél, képernyőkép) lévő teendőket, határidőket, időpontokat vedd fel. A képen"
         heard == null -> "A csatolt magyar hangfelvételen"
         else -> "Ezt mondtam (gépi leirat: \"$heard\"). A leiratban lehet félrehallás – a listák, a kategóriák és a nevek alapján értsd. Ebben"
@@ -355,6 +365,8 @@ private fun voiceRules(source: String) = """
     - "pause": ismétlődő teendő szüneteltetése („nyaralás alatt ne legyen”, „jövő hétig szüneteltesd az edzést”):
       target_id az ismétlődő teendő; ha mindet kérem („szabadságon vagyok dec. 28-ig”), target_id null. deadline_date a
       szünet utolsó napja. "resume": a szünet vége előbb („mégis folytassuk”), target_id vagy null = mind.
+    - "checklist_done": a mai reggeli listán valami megvan / elpakoltam („megvan a kulcs”, „a töltőt eltettem”):
+      target_id a reggeli lista eleméé. „Mit vigyek ma?”, „mi van a reggeli listán?” → reply: a mai, még meg nem lévő elemek.
     - "habit_done": szokás ma megvolt („ma edzettem”) – target_id a szokás id-ja.
     - "checklist_delete": elem törlése a reggeli listáról – target_id a lista-elem id-ja.
     - "knowledge": ha azt kérem, hogy jegyezz meg / ments a tudásba valamit („jegyezd meg, hogy Bence a kollégám”): title a
@@ -376,6 +388,7 @@ private fun voiceRules(source: String) = """
       „Mi van holnap?” → a HOLNAPRA lista. „Mit csináljak most?” → EGY teendő a MÁRA listából (a legfontosabb, ami
       most belefér az időbe, figyelembe véve a következő időpontot), egy mondat indoklással.
       Ha csak rögzítek vagy módosítok, null.
+    keep_audio: true, ha azt kérem, hogy a felvételt / ezt mentsd el („ezt mentsd el”, „a hangot is tedd mellé”); különben false.
     question: ha nem egyértelmű, melyik meglévő elemről beszélek (több is illik rá), vagy egy módosításhoz hiányzik a lényeg,
     egy rövid visszakérdezés („A fogorvosra vagy a fodrászra gondolsz?”). Ekkor items legyen üres. Különben null.
     """.trimIndent().let { "\n" + it + "\n" } + fieldRules
@@ -391,6 +404,7 @@ private fun dataLists(data: VoiceData, categories: List<Category>, now: LocalDat
             item.scheduledAt?.let { "időpont $it" },
             item.durationMinutes?.let { "≈$it perc" },
             item.location?.let { "hely: $it" },
+            item.note.takeIf { it.isNotBlank() }?.let { "megjegyzés: ${it.replace("\n", " ").take(80)}" },
             "ismétlődik".takeIf { item.repeatDays != 0 },
             item.pausedUntil?.let { "szünetel $it-ig" },
             data.steps[item.id]?.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "lépések: ") { s -> s.title + if (s.done) " ✓" else "" },
@@ -423,8 +437,12 @@ private fun dataLists(data: VoiceData, categories: List<Category>, now: LocalDat
         items.takeIf { it.isNotEmpty() }?.let { "Minden nyitott teendő és ötlet (id | cím | …), a legutóbb felírt elöl:\n$it" },
         data.habits.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.id} | ${it.title}" }?.let { "Szokások (id | név):\n$it" },
         data.checklist.takeIf { it.isNotEmpty() }
-            ?.joinToString("\n") { "${it.id} | ${it.title} | ${if (it.daily) "minden nap" + it.until?.let { u -> " $u-ig" }.orEmpty() else it.date}" }
-            ?.let { "Reggeli lista (id | mit | mikor):\n$it" },
+            ?.joinToString("\n") { c ->
+                val forToday = checklistFor(now.toLocalDate(), listOf(c)).isNotEmpty()
+                "${c.id} | ${c.title} | ${if (c.daily) "minden nap" + c.until?.let { u -> " $u-ig" }.orEmpty() else c.date}" +
+                    if (forToday) (if (c.id in data.checklistTicked) " | ma: megvan" else " | ma: még nincs meg") else ""
+            }
+            ?.let { "Reggeli lista – ne hagyd otthon (id | mit | mikor | ma):\n$it" },
     ).joinToString("") { "\n$it" }
 }
 
@@ -531,6 +549,7 @@ fun parseAudioAnswer(text: String): VoiceAnswer {
         reply = json.optString("reply").takeIf { json.has("reply") && !json.isNull("reply") && it.isNotBlank() }?.trim(),
         settings = json.optJSONArray("settings")?.let { array -> (0 until array.length()).mapNotNull { parseSetting(array.getJSONObject(it)) } }.orEmpty(),
         question = json.optString("question").takeIf { json.has("question") && !json.isNull("question") && it.isNotBlank() }?.trim(),
+        keepAudio = json.optBoolean("keep_audio", false),
     )
 }
 

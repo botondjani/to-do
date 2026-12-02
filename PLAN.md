@@ -32,6 +32,12 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Legjobb hét:** kész teendők + teljesített szokásalkalmak száma.
 - **Heti N× szokás:** minden nap látszik a Ma nézetben, amíg a heti cél nincs meg.
 - **Időmérő:** egyszerre csak egy fut; új indítása leállítja a futót. A futó mérés az adatbázisban él (appbezárást túléli), a fejléc alatti sávban látszik és állítható le. Teendőnél a szerkesztőből indítható, a mért idő ott látszik.
+- **Megosztás bármiből:** `ShareActivity` (a rögzítő képernyő, de nem zárolt képernyőn): szöveg/link → Gemini (`understandText`, link → „Elolvasni: …” + link a megjegyzésben, Maps → helyszín, cikk → ötlet), kép → mint a fotó. Gemini nélkül: `itemFromShared`. A MainActivity megosztás-célja megszűnt.
+- **Hangjegyzet csak kérésre:** „ezt mentsd el” → `keep_audio`, a felvétel WAV-ként a teendő mellé (`Item.audioFile`, DB 16); szerkesztőben lejátszás/törlés, a sorban mikrofon ikon.
+- **Elakadt teendők:** heti összegzés 5. lépése: egy hétnél régebbi, és 3× halasztott / dátum nélküli / 3+ napja lejárt (ismétlődő soha) → Holnapra / Kisebbre bontom / Töröld; a heti értesítés mondja, hány van.
+- **Naptár** (menü → Naptár): havi nézet pöttyökkel (tele: határidő, karika: időpont), a kiválasztott nap teendői; „Másik napra” → koppintás a célnapra (időpont órája és a határidő órája marad).
+- **Keresés** (fejléc nagyító, menü): cím, megjegyzés, hely, kategória, lépés; ékezet nélkül is; nyitottak elöl, a kész is látszik. Hanggal is („mit írtam fel Panniról?”: a megjegyzések is a promptban).
+- **Reggeli lista hanggal:** „mit vigyek ma?” → a ma még meg nem lévők; „megvan a kulcs” → kipipálja (`checklist_done`).
 - **Hangos kérdés pontosabban:** a prompt kiszámolt MÁRA / HOLNAPRA / MA MÁR KÉSZ listát kap (nem a modell számolja a dátumokból); „mit kell ma” csak a MÁRA listából felel. A választ végig felolvassa, utána tovább hallgat (beszélgetés); csend → bezárul.
 - **Lépés pipálása hanggal** („a tejet megvettem”: `step_done`, a lépések a promptban), **ismétlődő teendő szünetel** (`Item.pausedUntil`, DB 15; szerkesztőben „Szünet”, hanggal `pause`/`resume`, egy vagy mind).
 - **„Mit csináljak most?”** (Ma, a haladás sor mellett): a mai legfontosabb, ami belefér a következő időpontig (becsült idő vagy 30 p); „Másikat” → következő; „Kezdjük” → fókusz. Hanggal is kérdezhető.

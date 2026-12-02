@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.ChecklistTick
 import io.github.botondjani.todo.ui.dateLabel
 import io.github.botondjani.todo.data.paused
 import io.github.botondjani.todo.data.Goal
@@ -35,7 +36,7 @@ import java.time.ZoneId
 class Change(val title: String, val label: String, val edited: Item? = null, val undo: suspend () -> Unit)
 
 /** What itemChanges handles; steps and pauses have their own. */
-private val ITEM_KINDS = setOf("edit", "done", "delete", "habit_done", "checklist_delete")
+private val ITEM_KINDS = setOf("edit", "done", "delete", "habit_done", "checklist_delete", "checklist_done")
 val CHANGE_KINDS = ITEM_KINDS + setOf("step_done", "pause", "resume")
 
 /** Applies what was said about existing data, settings and "Tudás", at once. Ids Gemini made up are skipped. */
@@ -203,6 +204,13 @@ private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, c
                 if (doneToday) return@mapNotNull Change(habit.title, "Ma már megvolt") {}
                 dao.toggleHabit(habit.id, today)
                 Change(habit.title, "Szokás kipipálva") { dao.toggleHabit(habit.id, today) }
+            }
+            "checklist_done" -> {
+                val check = resolveTarget(ai, data.checklist, { it.id }, { it.title }) ?: return@mapNotNull null
+                val tick = ChecklistTick(check.id, today)
+                if (check.id in data.checklistTicked) return@mapNotNull Change(check.title, "Már megvolt") {}
+                dao.tick(tick)
+                Change(check.title, "Megvan (reggeli lista)") { dao.untick(tick) }
             }
             "checklist_delete" -> {
                 val check = resolveTarget(ai, data.checklist, { it.id }, { it.title }) ?: return@mapNotNull null

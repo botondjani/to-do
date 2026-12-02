@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import android.content.Intent
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import io.github.botondjani.todo.data.startRepeat
@@ -43,13 +44,18 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /** Listen (or a photo) → understand → save at once → quick card (tap: edit, swipe: discard). */
-class CaptureActivity : ComponentActivity() {
+open class CaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val photo = intent.getBooleanExtra(EXTRA_PHOTO, false)
         val kind = intent.getStringExtra(EXTRA_KIND)
-        setContent { AppTheme { CaptureScreen(onClose = ::finish, photo = photo, kind = kind) } }
+        // "Megosztás" from another app: text (a link too) or a picture.
+        val send = intent.takeIf { it.action == Intent.ACTION_SEND }
+        val sharedText = send?.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+        @Suppress("DEPRECATION") // the typed overload is API 33+
+        val sharedImage = send?.takeIf { it.type?.startsWith("image/") == true }?.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+        setContent { AppTheme { CaptureScreen(onClose = ::finish, photo = photo, kind = kind, sharedText = sharedText, sharedImage = sharedImage) } }
     }
 
     companion object {
@@ -64,7 +70,8 @@ class CaptureActivity : ComponentActivity() {
 private class SpeechError(val code: Int) : Exception("speech $code")
 
 @Composable
-private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?) {
+private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?, sharedText: String? = null, sharedImage: android.net.Uri? = null) {
+    val shared = sharedText != null || sharedImage != null
     val context = LocalContext.current
     val app = context.applicationContext as App
     val dao = app.db.dao()
@@ -72,7 +79,15 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?) {
     val currentCategories by rememberUpdatedState(categories)
     val places by remember { dao.places() }.collectAsStateWithLifecycle(emptyList())
     val currentPlaces by rememberUpdatedState(places)
-    var state by remember { mutableStateOf<CaptureState>(if (photo) CaptureState.PickPhoto else CaptureState.Listening()) }
+    var state by remember {
+        mutableStateOf<CaptureState>(
+            when {
+                shared -> CaptureState.Thinking
+                photo -> CaptureState.PickPhoto
+                else -> CaptureState.Listening()
+            },
+        )
+    }
     /** Set while answering a question Gemini asked back: goes along with the next recording. */
     var asked by remember { mutableStateOf<CaptureState.Asking?>(null) }
     /** After an answer it keeps listening (a conversation); silence then just closes. */
@@ -155,7 +170,20 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?) {
         }
     }
 
+    // Shared from another app: understood once; a picture like a photo, text like what was said.
+    LaunchedEffect(Unit) {
+        if (sharedImage != null) readPhoto(sharedImage)
+        val text = sharedText ?: return@LaunchedEffect
+        val key = app.settings.geminiKey.first()
+        if (key != null && isOnline(context)) {
+            Voice.run(app, { Voice.understandText(app, key, text) }) { state = it }
+        } else {
+            state = Voice.saveShared(app, text)
+        }
+    }
+
     LaunchedEffect(attempt) {
+        if (shared && asked == null) return@LaunchedEffect
         if (photo && asked == null) {
             state = CaptureState.PickPhoto
             return@LaunchedEffect
