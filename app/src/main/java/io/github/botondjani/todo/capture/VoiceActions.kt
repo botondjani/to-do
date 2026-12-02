@@ -35,6 +35,9 @@ import java.time.ZoneId
 /** Something voice did to existing data: shown on the quick card, undone when the card is swiped away. */
 class Change(val title: String, val label: String, val edited: Item? = null, val undo: suspend () -> Unit)
 
+/** Label of a [Change] that found nothing: shown next to what did happen, so a missed tick is not silent. */
+const val NOT_FOUND = "Nem találtam"
+
 /** What itemChanges handles; steps and pauses have their own. */
 private val ITEM_KINDS = setOf("edit", "done", "delete", "habit_done", "checklist_delete", "checklist_done")
 val CHANGE_KINDS = ITEM_KINDS + setOf("step_done", "pause", "resume")
@@ -192,33 +195,37 @@ fun settingSummary(s: NotifySettings, name: String): String {
 
 private val DAY_NAMES = listOf("hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat", "vasárnap")
 
-private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, categories: List<Category>, names: List<String>): List<Change> {
+private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, categories: List<Category>, names: List<String>): List<Change> = said.filter { it.kind in ITEM_KINDS }.distinctBy { it.kind to (it.targetId ?: it.targetTitle) }.map { ai ->
+        itemChange(app, ai, data, categories, names) ?: Change(ai.targetTitle ?: ai.result.title ?: "?", NOT_FOUND) {}
+    }
+
+private suspend fun itemChange(app: App, ai: AiItem, data: VoiceData, categories: List<Category>, names: List<String>): Change? {
     val dao = app.db.dao()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
-    return said.filter { it.kind in ITEM_KINDS }.distinctBy { it.kind to (it.targetId ?: it.targetTitle) }.mapNotNull { ai ->
+    return run {
         when (ai.kind) {
             "habit_done" -> {
-                val habit = resolveTarget(ai, data.habits, { it.id }, { it.title }) ?: return@mapNotNull null
+                val habit = resolveTarget(ai, data.habits, { it.id }, { it.title }) ?: return@run null
                 val doneToday = dao.habitLogs().first().any { it.habitId == habit.id && it.date == today }
-                if (doneToday) return@mapNotNull Change(habit.title, "Ma már megvolt") {}
+                if (doneToday) return@run Change(habit.title, "Ma már megvolt") {}
                 dao.toggleHabit(habit.id, today)
                 Change(habit.title, "Szokás kipipálva") { dao.toggleHabit(habit.id, today) }
             }
             "checklist_done" -> {
-                val check = resolveTarget(ai, data.checklist, { it.id }, { it.title }) ?: return@mapNotNull null
+                val check = resolveTarget(ai, data.checklist, { it.id }, { it.title }) ?: return@run null
                 val tick = ChecklistTick(check.id, today)
-                if (check.id in data.checklistTicked) return@mapNotNull Change(check.title, "Már megvolt") {}
+                if (check.id in data.checklistTicked) return@run Change(check.title, "Már megvolt") {}
                 dao.tick(tick)
                 Change(check.title, "Megvan (reggeli lista)") { dao.untick(tick) }
             }
             "checklist_delete" -> {
-                val check = resolveTarget(ai, data.checklist, { it.id }, { it.title }) ?: return@mapNotNull null
+                val check = resolveTarget(ai, data.checklist, { it.id }, { it.title }) ?: return@run null
                 dao.delete(check)
                 Change(check.title, "Törölve a reggeli listáról") { dao.insert(check) }
             }
             else -> {
-                val before = resolveTarget(ai, data.items, { it.id }, { it.title }) ?: return@mapNotNull null
+                val before = resolveTarget(ai, data.items, { it.id }, { it.title }) ?: return@run null
                 when (ai.kind) {
                     "delete" -> {
                         app.deleteItem(before)
@@ -268,12 +275,14 @@ private val editVerbs = listOf(
  */
 fun asEdits(said: List<AiItem>, transcript: String, items: List<Item>): List<AiItem> {
     val changing = transcript.lowercase().split(Regex("\\s+")).any { w -> editVerbs.any { w.startsWith(it) } }
+    // "X megvan, és kell egy új Y": what the same recording already ticks, deletes or edits is not the new one.
+    val taken = said.filter { it.kind in setOf("edit", "done", "delete") }.mapNotNull { resolveTarget(it, items, { i -> i.id }, { i -> i.title })?.id }.toSet()
     return said.map { ai ->
         val title = ai.result.title
         if (ai.kind != "todo" || ai.repeatDays != 0 || title == null) return@map ai
         val wanted = stems(title)
         if (wanted.isEmpty()) return@map ai
-        val best = items.filter { it.type == ItemType.TODO }.maxByOrNull { (stems(it.title) intersect wanted).size } ?: return@map ai
+        val best = items.filter { it.type == ItemType.TODO && it.id !in taken }.maxByOrNull { (stems(it.title) intersect wanted).size } ?: return@map ai
         val have = stems(best.title)
         val overlap = (have intersect wanted).size.toDouble()
         val same = overlap == maxOf(have.size, wanted.size).toDouble()

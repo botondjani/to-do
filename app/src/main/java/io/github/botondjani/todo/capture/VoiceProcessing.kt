@@ -210,7 +210,7 @@ object Voice {
         }
         val changes = applyChanges(app, answer.copy(items = said), c.base, categories, names)
         return when {
-            todos.isNotEmpty() || checks.isNotEmpty() || changes.isNotEmpty() || answer.reply != null ->
+            todos.isNotEmpty() || checks.isNotEmpty() || changes.any { it.label != NOT_FOUND } || answer.reply != null ->
                 save(app, todos, checks, changes, answer.reply, newOnes.map { it.steps })
             said.any { it.kind in CHANGE_KINDS } -> CaptureState.Failed("Nem találtam meg, melyikről van szó. Mondd a címét is.")
             answer.transcript.isBlank() -> CaptureState.Failed("Nem hallottam semmit. Beszélj közelebb a telefonhoz, vagy nyomd a „Kész”-t, ha végeztél.")

@@ -340,7 +340,9 @@ private fun voiceRules(source: String) = """
 
     Te a személyes segítőm vagy. $source új dolgokat mondok, meglévőket módosítok, törlök, kipipálok,
     vagy kérdezek. transcript: a pontos leirat, helyes magyar helyesírással. items: a teendőim a felvételből, mindegyik külön elem
-    (pl. „ma este ki kell nyomtatni, holnap el kell vinni” = két elem).
+    (pl. „ma este ki kell nyomtatni, holnap el kell vinni” = két elem). Egy felvételben vegyesen is lehet kipipálás, új
+    teendő, módosítás, kérdés: mindegyik külön elem, egyik se maradjon ki. Pl. „a számlát befizettem, pipáld ki, és fel
+    kell hívni a bankot” → [{"kind":"done","target_id":…,"target_title":"Számla befizetése"},{"kind":"todo","title":"Bank felhívása"}].
     Új elemek:
     - "todo" teendő; "idea" ötlet vagy „majd egyszer”; "checklist" amit egy adott reggel nem szabad otthon hagyni, el kell
       vinni vagy magaddal kell vinni (pl. „holnap el kell vinni neki az óratervet”). Checklistnél deadline_date annak a
@@ -356,8 +358,9 @@ private fun voiceRules(source: String) = """
     - „Emlékeztess, hogy holnap 18-kor fel kell hívnom Bencét” / „szólj 5-kor, hogy…”: kind "todo", title a teendő
       („Bence felhívása”), scheduled_at az az időpont, remind_at ugyanaz, deadline null.
     Meglévők: target_id a fenti listák id-ja, target_title az elem címe pontosan úgy, ahogy a listában áll.
-    FONTOS: ha egy meglévő elemről beszélek (átsorolás, törlés, prioritás, határidő, kész), SOHA ne hozz létre új "todo"-t
-    (pl. „X törlése” vagy „X áthelyezése” címmel) – azt a meglévőt módosítsd. Ha a mondott dolog már szerepel a listában
+    FONTOS: ha egy meglévő elemről beszélek (átsorolás, törlés, prioritás, határidő, kész), arról SOHA ne hozz létre új
+    "todo"-t (pl. „X törlése” vagy „X áthelyezése” címmel) – azt a meglévőt módosítsd; a mellette mondott új dolgok
+    viszont új elemek. Ha a mondott dolog már szerepel a listában
     (ugyanaz vagy nagyon hasonló cím), az a meglévő módosítása ("edit"), nem új teendő.
     - "edit": teendő vagy ötlet módosítása. Csak a változó mezőket add meg, a többi null; title csak ha átnevezem.
       remind_at, ha emlékeztetőt kérek rá. Példák:

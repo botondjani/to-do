@@ -76,4 +76,12 @@ class VoiceActionsTest {
         assertEquals("todo", asEdits(listOf(todo("Bevásárlás")), "holnap bevásárlás", items).single().kind)
         assertEquals("todo", asEdits(listOf(todo("Óraterv leadása")), "holnap le kell adni az óratervet", items).single().kind)
     }
+
+    /** Two things at once: one ticked, one new. The new one is not taken for an edit of the ticked one. */
+    @Test fun doneAndNewInOneRecording() {
+        val said = listOf(ai("done", 2, "Óraterv kinyomtatása Panninak"), todo("Óraterv leadása Panninak"))
+        val out = asEdits(said, "az óratervet kinyomtattam, pipáld ki, és legyen egy új teendő: óraterv leadása panninak", items)
+        assertEquals(listOf("done", "todo"), out.map { it.kind })
+        assertEquals("Óraterv leadása Panninak", out[1].result.title)
+    }
 }
