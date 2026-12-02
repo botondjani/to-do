@@ -55,8 +55,10 @@ fun TodayScreen(
     checklist: List<Pair<ChecklistItem, Boolean>>,
     /** (item, was it ticked): ticks or unticks. */
     onChecklistTick: (ChecklistItem, Boolean) -> Unit,
-    /** After the evening time: what tomorrow morning's checklist will hold. */
+    /** The next morning's list (see upcomingChecklist). */
     tomorrowChecklist: List<ChecklistItem>,
+    /** After midnight, before the list's start time: the "next morning" is this one. */
+    tomorrowIsToday: Boolean = false,
     onOpenChecklist: () -> Unit,
     /** Written down today without date or category: would otherwise only be in the inbox. */
     unsorted: List<Item>,
@@ -78,7 +80,7 @@ fun TodayScreen(
     }
     val byId = categories.associateBy { it.id }
     var othersOpen by rememberSaveable { mutableStateOf(false) }
-    var doneOpen by rememberSaveable { mutableStateOf(true) }
+    var doneOpen by rememberSaveable { mutableStateOf(false) }
     val shown = if (today.isEmpty()) tomorrow.map { it.id }.toSet() else emptySet()
     val rest = others.filter { it.id !in shown }
     val todayAll = today + unsorted
@@ -127,7 +129,7 @@ fun TodayScreen(
         }
         // Tomorrow comes after today, always.
         if (tomorrowChecklist.isNotEmpty()) {
-            item(key = "tomorrow") { TomorrowChecklist(tomorrowChecklist, onOpenChecklist) }
+            item(key = "tomorrow") { TomorrowChecklist(tomorrowChecklist, tomorrowIsToday, onOpenChecklist) }
         }
         if (rest.isNotEmpty()) {
             item(key = "others") { SectionHeader("Többi teendő", rest.size, othersOpen) { othersOpen = !othersOpen } }

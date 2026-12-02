@@ -52,4 +52,16 @@ class ChecklistTest {
         val allTicked = oneTicked + ChecklistTick(2, now.toLocalDate())
         assertEquals(emptyList<Pair<ChecklistItem, Boolean>>(), checklistMorning(now, LocalTime.of(6, 0), listOf(keys, advent), allTicked))
     }
+
+    /** Something put on tomorrow's list during the day shows at once; only daily items wait for the evening. */
+    @Test fun upcomingShowsDuringTheDay() {
+        val keys = ChecklistItem(1, "Kulcs", daily = true)
+        val plan = ChecklistItem(2, "Óraterv", date = LocalDate.of(2026, 12, 3))
+        val noon = java.time.LocalDateTime.of(2026, 12, 2, 12, 0)
+        val start = LocalTime.of(6, 0)
+        val evening = LocalTime.of(22, 0)
+        assertEquals(listOf(keys, plan), upcomingChecklist(noon, start, evening, listOf(keys, plan)))
+        assertEquals(emptyList<ChecklistItem>(), upcomingChecklist(noon, start, evening, listOf(keys)))
+        assertEquals(listOf(keys), upcomingChecklist(noon.withHour(22), start, evening, listOf(keys)))
+    }
 }

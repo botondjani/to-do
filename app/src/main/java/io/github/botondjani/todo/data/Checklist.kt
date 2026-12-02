@@ -47,5 +47,14 @@ fun checklistMorning(now: LocalDateTime, start: LocalTime, items: List<Checklist
     return list.takeIf { l -> l.any { !it.second } }.orEmpty()
 }
 
+/**
+ * The next morning's list for the Ma screen: as soon as something just for that morning is on it (put there during
+ * the day), and in the evening (from [evening]) anyway; empty otherwise, so the daily items don't sit there all day.
+ */
+fun upcomingChecklist(now: LocalDateTime, start: LocalTime, evening: LocalTime, items: List<ChecklistItem>): List<ChecklistItem> {
+    val list = checklistFor(checklistEditDate(now, start), items)
+    return list.takeIf { now.toLocalTime() >= evening || list.any { !it.daily } }.orEmpty()
+}
+
 fun nextChecklistAt(now: LocalDateTime, start: LocalTime): LocalDateTime =
     now.toLocalDate().atTime(start).let { if (it > now) it else it.plusDays(1) }

@@ -177,10 +177,10 @@ private fun Header(text: String) {
 
 /** On Ma in the evening: tomorrow morning's list, so you can still add to it. */
 @Composable
-fun TomorrowChecklist(items: List<ChecklistItem>, onOpen: () -> Unit) {
+fun TomorrowChecklist(items: List<ChecklistItem>, today: Boolean, onOpen: () -> Unit) {
     Tile(onClick = onOpen, stripe = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text("Holnap reggel ne felejtsd", style = MaterialTheme.typography.titleMedium)
+            Text(if (today) "Reggel ne felejtsd" else "Holnap reggel ne felejtsd", style = MaterialTheme.typography.titleMedium)
             Text(items.joinToString(", ") { it.title }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton(onClick = onOpen) { Text("Lista") }

@@ -77,6 +77,7 @@ class AppFlowTest {
 
         rule.onNode(isToggleable()).performClick()
         waitFor("Ma kész · 1") // no message; finished items stay visible at the bottom and can be reopened
+        rule.onNodeWithText("Ma kész · 1").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) // folded by default
         // The row may sit under the floating buttons here; click through semantics.
         rule.onNodeWithContentDescription("Visszanyitás").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Ma kész · 1")).fetchSemanticsNodes().isEmpty() }

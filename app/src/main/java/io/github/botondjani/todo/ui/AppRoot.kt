@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.upcomingChecklist
 import io.github.botondjani.todo.data.itemFromShared
 import io.github.botondjani.todo.data.checklistEditDate
 import io.github.botondjani.todo.data.checklistMorning
@@ -490,8 +491,10 @@ fun AppRoot(
                         onChecklistTick = { item, done ->
                             write { ChecklistTick(item.id, now.toLocalDate()).let { if (done) untick(it) else tick(it) } }
                         },
-                        tomorrowChecklist = notifySettings?.takeIf { now.toLocalTime() >= it.eveningTime }
-                            ?.let { checklistFor(now.toLocalDate().plusDays(1), checklist) }.orEmpty(),
+                        // The next morning's list: as soon as something just for that morning is on it (put there during the
+                        // day), and in the evening anyway.
+                        tomorrowChecklist = notifySettings?.let { upcomingChecklist(now, it.checklistTime, it.eveningTime, checklist) }.orEmpty(),
+                        tomorrowIsToday = notifySettings?.let { checklistEditDate(now, it.checklistTime) == now.toLocalDate() } == true,
                         onOpenChecklist = { screen = Screen.CHECKLIST },
                         unsorted = unsortedToday,
                         focus = reviews.firstOrNull { it.weekStart == weekStart(now.toLocalDate()).minusWeeks(1) }?.focus.orEmpty(),
