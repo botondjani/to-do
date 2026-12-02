@@ -32,6 +32,11 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Legjobb hét:** kész teendők + teljesített szokásalkalmak száma.
 - **Heti N× szokás:** minden nap látszik a Ma nézetben, amíg a heti cél nincs meg.
 - **Időmérő:** egyszerre csak egy fut; új indítása leállítja a futót. A futó mérés az adatbázisban él (appbezárást túléli), a fejléc alatti sávban látszik és állítható le. Teendőnél a szerkesztőből indítható, a mért idő ott látszik.
+- **Hangos kérdés pontosabban:** a prompt kiszámolt MÁRA / HOLNAPRA / MA MÁR KÉSZ listát kap (nem a modell számolja a dátumokból); „mit kell ma” csak a MÁRA listából felel. A választ végig felolvassa, utána tovább hallgat (beszélgetés); csend → bezárul.
+- **Lépés pipálása hanggal** („a tejet megvettem”: `step_done`, a lépések a promptban), **ismétlődő teendő szünetel** (`Item.pausedUntil`, DB 15; szerkesztőben „Szünet”, hanggal `pause`/`resume`, egy vagy mind).
+- **„Mit csináljak most?”** (Ma, a haladás sor mellett): a mai legfontosabb, ami belefér a következő időpontig (becsült idő vagy 30 p); „Másikat” → következő; „Kezdjük” → fókusz. Hanggal is kérdezhető.
+- **Fókusz mód:** teljes képernyő: cím, futó idő (a teendő időmérője), lépések, megjegyzés; „Ne zavarj” bekapcsol, ha engedélyezted (`ACCESS_NOTIFICATION_POLICY`), kilépéskor vissza; képernyő ébren. Szerkesztőből („Fókusz”) vagy a javaslatból.
+- **Szokás-emlékeztető:** reggel (a 8:00-s körrel), ha egy heti szokás szorossá válik (annyi nap van hátra, amennyi kell, vagy eggyel több), értesítés „Megvan” gombbal.
 - **Szokások:** pipálás minden szokásnál; időméréses szokásnál a leállított mérés is teljesítésnek számít (a mért idővel). Sorozat: napi → nap, adott napokon → alkalom (a kihagyott nem ütemezett nap nem töri), heti N× → hét. A mai, még nem teljesített nap/hét nem töri a sorozatot.
 - **Ismétlődő teendők:** nincsenek az MVP-ben.
 - **Helyszín:** mentett helyek listája („jelenlegi helyem mentése”, 150 m sugár), térképválasztó nélkül. Geofence csak olyan helyre, amihez nyitott teendő tartozik; belépéskor az ottani teendők értesítést kapnak (csendes órában/némításkor nem). Hangból: „ha a boltnál vagy …”, „… a boltban”. Kell hozzá a „Mindig” helyhozzáférés.

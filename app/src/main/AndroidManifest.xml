@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Focus mode turns "Ne zavarj" on while it's open (only if the user allows it). -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -129,6 +131,9 @@
             android:exported="false" />
         <receiver
             android:name=".capture.VoiceUndoReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".notify.HabitDoneReceiver"
             android:exported="false" />
         <receiver
             android:name=".notify.BootReceiver"

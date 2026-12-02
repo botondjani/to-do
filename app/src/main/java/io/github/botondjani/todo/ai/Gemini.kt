@@ -7,6 +7,10 @@ import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.Passage
+import io.github.botondjani.todo.data.Step
+import io.github.botondjani.todo.data.displayedPriority
+import io.github.botondjani.todo.data.isForToday
+import io.github.botondjani.todo.data.sortedForDisplay
 import io.github.botondjani.todo.data.stems
 import io.github.botondjani.todo.notify.NotifySettings
 import io.github.botondjani.todo.notify.QuietHours
@@ -214,7 +218,10 @@ fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     return out
 }
 
-val VOICE_KINDS = listOf("todo", "idea", "checklist", "goal", "edit", "done", "delete", "habit", "habit_done", "checklist_delete", "knowledge")
+val VOICE_KINDS = listOf(
+    "todo", "idea", "checklist", "goal", "edit", "done", "delete", "habit", "habit_done", "checklist_delete", "knowledge",
+    "step_done", "pause", "resume",
+)
 val SETTING_NAMES = listOf("mute", "night", "work", "evening", "review", "checklist")
 
 private val settingSchema: JSONObject = JSONObject()
@@ -270,8 +277,12 @@ class VoiceData(
     val settings: NotifySettings? = null,
     val docTitles: List<String> = emptyList(),
     val passages: List<Passage> = emptyList(),
+    /** Finished today: so "what's left today" never lists them. */
+    val doneToday: List<Item> = emptyList(),
+    /** Steps per todo id, so one can be ticked by voice ("a tejet megvettem"). */
+    val steps: Map<Long, List<Step>> = emptyMap(),
 ) {
-    fun withPassages(found: List<Passage>) = VoiceData(items, habits, checklist, settings, docTitles, found)
+    fun withPassages(found: List<Passage>) = VoiceData(items, habits, checklist, settings, docTitles, found, doneToday, steps)
 }
 
 /**
@@ -299,7 +310,7 @@ fun audioPrompt(
     }
     val before = history?.let { "\nElőzmény (erre válaszolok most, a kettőt együtt értsd):\n$it" }.orEmpty()
     val screen = KIND_SCREENS[kind]?.let { (name, what) -> "\nA(z) $name képernyőről indítottam: ami nem egyértelműen más, az $what." }.orEmpty()
-    return context(categories, now, knowledge) + dataLists(data, categories) + before + screen + voiceRules(source)
+    return context(categories, now, knowledge) + dataLists(data, categories, now) + before + screen + voiceRules(source)
 }
 
 private fun voiceRules(source: String) = """
@@ -339,6 +350,11 @@ private fun voiceRules(source: String) = """
       (daily / weekly = heti N-szer, times_per_week / days = adott napokon, days). Ha egy meglévő teendőből lesz szokás,
       target_id és target_title is (a teendőt törlöm).
     - "goal": nagy, hosszabb távú cél („cél: lefutni a félmaratont tavaszig”): title, deadline_date a céldátum, ha van.
+    - "step_done": egy teendő lépése kész („a tejet megvettem”, „a bevásárlásból a kenyér megvan”): target_id a teendőé,
+      title a lépés neve, ahogy a lépések között áll.
+    - "pause": ismétlődő teendő szüneteltetése („nyaralás alatt ne legyen”, „jövő hétig szüneteltesd az edzést”):
+      target_id az ismétlődő teendő; ha mindet kérem („szabadságon vagyok dec. 28-ig”), target_id null. deadline_date a
+      szünet utolsó napja. "resume": a szünet vége előbb („mégis folytassuk”), target_id vagy null = mind.
     - "habit_done": szokás ma megvolt („ma edzettem”) – target_id a szokás id-ja.
     - "checklist_delete": elem törlése a reggeli listáról – target_id a lista-elem id-ja.
     - "knowledge": ha azt kérem, hogy jegyezz meg / ments a tudásba valamit („jegyezd meg, hogy Bence a kollégám”): title a
@@ -354,24 +370,39 @@ private fun voiceRules(source: String) = """
       megjegyzés szövege; meglévőnél ("edit") a hozzáírandó rész. A title-be ne kerüljön bele. Különben null.
     - location: ha helyszínt mondok („a Bécsi út 12-ben”, „a Westendben”): a cím vagy hely neve, ahogy a térképen keresném.
       Különben null.
-    reply: ha kérdezek („mi van holnap?”, „mennyi teendőm van ma?”), rövid, tegező magyar válasz a listák alapján
-    (felolvasom, ezért egy-két természetes mondat, lista és jelek nélkül). Ha csak rögzítek vagy módosítok, null.
+    reply: ha kérdezek, rövid, tegező magyar válasz a listák alapján (felolvasom: természetes mondatok, jelek nélkül).
+      „Mit kell ma csinálnom?” → CSAK a MÁRA lista, fontossági sorrendben; a HOLNAPRA és a MA MÁR KÉSZ lista elemeit
+      ne mondd teendőként (legfeljebb a végén: „holnapra van még…”). Legfeljebb 5 tétel; ha több, mondd meg, hány van még.
+      „Mi van holnap?” → a HOLNAPRA lista. „Mit csináljak most?” → EGY teendő a MÁRA listából (a legfontosabb, ami
+      most belefér az időbe, figyelembe véve a következő időpontot), egy mondat indoklással.
+      Ha csak rögzítek vagy módosítok, null.
     question: ha nem egyértelmű, melyik meglévő elemről beszélek (több is illik rá), vagy egy módosításhoz hiányzik a lényeg,
     egy rövid visszakérdezés („A fogorvosra vagy a fodrászra gondolsz?”). Ekkor items legyen üres. Különben null.
     """.trimIndent().let { "\n" + it + "\n" } + fieldRules
 
 /** The data Gemini may refer to by id; todos and ideas newest first. */
-private fun dataLists(data: VoiceData, categories: List<Category>): String {
-    val items = data.items.sortedByDescending { it.createdAt }.take(80).joinToString("\n") { item ->
+private fun dataLists(data: VoiceData, categories: List<Category>, now: LocalDateTime): String {
+    fun line(item: Item): String {
         val details = listOfNotNull(
             "ötlet".takeIf { item.type == ItemType.IDEA },
             categories.firstOrNull { it.id == item.categoryId }?.name,
-            "P${item.priority}".takeIf { item.type == ItemType.TODO && item.priority != 3 },
+            "P${displayedPriority(item, now)}".takeIf { item.type == ItemType.TODO && displayedPriority(item, now) != 3 },
             item.deadlineDate?.let { "határidő $it${item.deadlineTime?.let { t -> " $t" }.orEmpty()}" },
             item.scheduledAt?.let { "időpont $it" },
+            item.durationMinutes?.let { "≈$it perc" },
+            item.location?.let { "hely: $it" },
+            "ismétlődik".takeIf { item.repeatDays != 0 },
+            item.pausedUntil?.let { "szünetel $it-ig" },
+            data.steps[item.id]?.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "lépések: ") { s -> s.title + if (s.done) " ✓" else "" },
         )
-        "${item.id} | ${item.title}" + details.joinToString("") { " | $it" }
+        return "${item.id} | ${item.title}" + details.joinToString("") { " | $it" }
     }
+    val todos = data.items.filter { it.type == ItemType.TODO }
+    val tomorrow = now.toLocalDate().plusDays(1)
+    // Worked out here, not by the model: what's for today, what's for tomorrow, what's done.
+    val todayList = todos.filter { isForToday(it, now) }.sortedForDisplay(now)
+    val tomorrowList = todos.filter { it.deadlineDate == tomorrow || it.scheduledAt?.toLocalDate() == tomorrow }.sortedForDisplay(now)
+    val items = data.items.sortedByDescending { it.createdAt }.take(80).joinToString("\n", transform = ::line)
     val settings = data.settings?.let { s ->
         fun quiet(q: QuietHours) = if (q.on) "${q.start}–${q.end}" else "ki"
         val mute = s.muteUntil?.let { if (it == LocalDateTime.MAX) "bekapcsolásig" else "$it-ig" } ?: "ki"
@@ -385,7 +416,11 @@ private fun dataLists(data: VoiceData, categories: List<Category>): String {
         data.passages.takeIf { it.isNotEmpty() }
             ?.joinToString("\n---\n") { "[${it.title}]\n${it.text}" }
             ?.let { "Részletek a dokumentumaimból (ami a felvételhez illik; csak ha kell):\n$it" },
-        items.takeIf { it.isNotEmpty() }?.let { "Nyitott teendők és ötletek (id | cím | …), a legutóbb felírt elöl:\n$it" },
+        "MÁRA (ma esedékes vagy lejárt, még nyitott; fontossági sorrendben):\n" +
+            todayList.joinToString("\n", transform = ::line).ifEmpty { "(nincs)" },
+        "HOLNAPRA:\n" + tomorrowList.joinToString("\n", transform = ::line).ifEmpty { "(nincs)" },
+        "MA MÁR KÉSZ (ezek nem teendők):\n" + data.doneToday.joinToString("\n") { it.title }.ifEmpty { "(nincs)" },
+        items.takeIf { it.isNotEmpty() }?.let { "Minden nyitott teendő és ötlet (id | cím | …), a legutóbb felírt elöl:\n$it" },
         data.habits.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.id} | ${it.title}" }?.let { "Szokások (id | név):\n$it" },
         data.checklist.takeIf { it.isNotEmpty() }
             ?.joinToString("\n") { "${it.id} | ${it.title} | ${if (it.daily) "minden nap" + it.until?.let { u -> " $u-ig" }.orEmpty() else it.date}" }

@@ -208,6 +208,19 @@ class GeminiTest {
         assertEquals("Bécsi út 12", item.location)
     }
 
+    /** "Mit kell ma csinálnom?" gets today's list worked out: tomorrow's and done ones apart. */
+    @Test fun todayTomorrowAndDoneAreSeparate() {
+        val data = VoiceData(
+            items = listOf(Item(id = 1, title = "Számla", deadlineDate = now.toLocalDate()), Item(id = 2, title = "Óraterv", deadlineDate = now.toLocalDate().plusDays(1))),
+            doneToday = listOf(Item(id = 3, title = "Bevásárlás")),
+        )
+        val p = audioPrompt(categories, now, "", data)
+        val today = p.substringAfter("MÁRA").substringBefore("HOLNAPRA")
+        assertTrue(today.contains("Számla") && !today.contains("Óraterv") && !today.contains("Bevásárlás"))
+        assertTrue(p.substringAfter("HOLNAPRA").substringBefore("MA MÁR KÉSZ").contains("Óraterv"))
+        assertTrue(p.substringAfter("MA MÁR KÉSZ").contains("Bevásárlás"))
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

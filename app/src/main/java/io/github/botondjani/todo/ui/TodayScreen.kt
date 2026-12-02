@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +52,8 @@ fun TodayScreen(
     tomorrow: List<Item>,
     /** Every other open todo, so nothing written down is out of sight. */
     others: List<Item>,
+    /** "Mit csináljak most?": one todo for right now. */
+    onWhatNow: () -> Unit = {},
     /** Morning "ne hagyd otthon" items still to tick. */
     checklist: List<Pair<ChecklistItem, Boolean>>,
     /** (item, was it ticked): ticks or unticks. */
@@ -100,7 +103,7 @@ fun TodayScreen(
         }
         // One glance: how much of today is done.
         if (todayAll.isNotEmpty() || doneToday.isNotEmpty()) {
-            item(key = "progress") { DayProgress(open = todayAll.size, done = doneToday.size) }
+            item(key = "progress") { DayProgress(open = todayAll.size, done = doneToday.size, onWhatNow = onWhatNow) }
         }
         if (todayAll.isEmpty()) {
             if (doneToday.isEmpty()) item { Text(EMPTY, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -152,14 +155,18 @@ fun TodayScreen(
 
 /** "3 maradt · 2 kész" with a thin bar. */
 @Composable
-private fun DayProgress(open: Int, done: Int) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            if (open == 0) "Mára minden kész." else listOfNotNull("$open maradt", "$done kész".takeIf { done > 0 }).joinToString(" · "),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        LinearProgressIndicator(progress = { done.toFloat() / (open + done) }, Modifier.fillMaxWidth(), drawStopIndicator = {})
+private fun DayProgress(open: Int, done: Int, onWhatNow: () -> Unit) {
+    Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 2.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (open == 0) "Mára minden kész." else listOfNotNull("$open maradt", "$done kész".takeIf { done > 0 }).joinToString(" · "),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onWhatNow) { Text("Mit csináljak most?") }
+        }
+        LinearProgressIndicator(progress = { done.toFloat() / (open + done) }, Modifier.fillMaxWidth().padding(end = 12.dp), drawStopIndicator = {})
     }
 }
 

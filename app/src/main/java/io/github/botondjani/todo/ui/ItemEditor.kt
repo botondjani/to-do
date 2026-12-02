@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.paused
 import androidx.compose.material.icons.filled.Place
 import io.github.botondjani.todo.data.mapsUri
 import androidx.compose.ui.text.input.ImeAction
@@ -96,6 +97,8 @@ fun ItemEditor(
     onTimer: (() -> Unit)? = null,
     /** Turn this todo into a habit (null: not offered). */
     onMakeHabit: (() -> Unit)? = null,
+    /** Work on it in focus mode (null: not offered). */
+    onFocus: (() -> Unit)? = null,
 ) {
     var item by remember { mutableStateOf(initial) }
     var picker by remember { mutableStateOf<Picker?>(null) }
@@ -217,6 +220,11 @@ fun ItemEditor(
                         }
                         if (item.repeatDays != 0) {
                             AssistChip(onClick = { picker = Picker.REPEAT_TIME }, label = { Text("Szól: ${timeLabel(item.repeatTime ?: DEFAULT_REPEAT_TIME)}") })
+                            // A holiday: on hold until a day (tap again to resume).
+                            AssistChip(
+                                onClick = { if (item.pausedUntil != null) item = item.copy(pausedUntil = null) else picker = Picker.PAUSE_UNTIL },
+                                label = { Text(item.pausedUntil?.let { "Szünetel ${dateLabel(it, today).removeSuffix(".")}-ig ✕" } ?: "Szünet") },
+                            )
                         }
                     }
                 }
@@ -240,6 +248,7 @@ fun ItemEditor(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(onClick = onTimer) { Text(if (timerRunning) "Időmérő leállítása" else "Időmérő indítása") }
+                    if (onFocus != null) TextButton(onClick = onFocus) { Text("Fókusz") }
                 }
             }
         }
@@ -262,8 +271,10 @@ fun ItemEditor(
                             when {
                                 // A new or changed series starts again: today's (or the next) occurrence with its reminder.
                                 sorted.repeatDays != 0 && repeatChanged -> sorted.startRepeat(sorted.repeatDays, sorted.repeatUntil, sorted.repeatTime, LocalDateTime.now(), zone)
+                                    .paused(sorted.pausedUntil, LocalDateTime.now(), zone)
+                                sorted.repeatDays != 0 && sorted.pausedUntil != initial.pausedUntil -> sorted.paused(sorted.pausedUntil, LocalDateTime.now(), zone)
                                 sorted.repeatDays != 0 -> sorted
-                                else -> sorted.copy(repeatUntil = null).withReminder(initial.takeIf { it.id != 0L }, Instant.now(), zone)
+                                else -> sorted.copy(repeatUntil = null, pausedUntil = null).withReminder(initial.takeIf { it.id != 0L }, Instant.now(), zone)
                             },
                         )
                     },
@@ -300,6 +311,19 @@ fun ItemEditor(
                         picker = null
                     }) { Text(if (deadline) "Nincs határidő" else "Nincs időpont") }
                 },
+            ) { DatePicker(state) }
+        }
+        Picker.PAUSE_UNTIL -> {
+            val state = rememberDatePickerState(today.plusDays(7).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+            DatePickerDialog(
+                onDismissRequest = { picker = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        item = item.copy(pausedUntil = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() })
+                        picker = null
+                    }) { Text("Eddig szünetel") }
+                },
+                dismissButton = { TextButton(onClick = { picker = null }) { Text("Mégse") } },
             ) { DatePicker(state) }
         }
         Picker.REPEAT_TIME -> {
@@ -344,7 +368,7 @@ fun ItemEditor(
     }
 }
 
-private enum class Picker { DEADLINE_DATE, DEADLINE_TIME, APPOINTMENT_DATE, APPOINTMENT_TIME, REPEAT_TIME }
+private enum class Picker { DEADLINE_DATE, DEADLINE_TIME, APPOINTMENT_DATE, APPOINTMENT_TIME, REPEAT_TIME, PAUSE_UNTIL }
 
 /** Small steps inside a saved todo: ticked, added and removed at once (no "Mentés" needed). */
 @Composable

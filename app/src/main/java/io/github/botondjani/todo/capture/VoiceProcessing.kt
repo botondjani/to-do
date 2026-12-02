@@ -140,6 +140,8 @@ object Voice {
             base = VoiceData(
                 dao.openTodosNow() + dao.ideas().first(), dao.habits().first(), dao.checklistItems().first(),
                 app.settings.current(), docs.map { it.title },
+                doneToday = dao.doneSinceNow(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()),
+                steps = dao.steps().first().groupBy { it.itemId },
             ),
             now = LocalDateTime.now(),
             model = app.settings.geminiModel.first(),

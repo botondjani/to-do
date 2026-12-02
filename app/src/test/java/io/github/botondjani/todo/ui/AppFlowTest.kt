@@ -75,7 +75,8 @@ class AppFlowTest {
         rule.onNodeWithText("Mentés").performClick()
         waitFor("Emailek kiküldése péntekig")
 
-        rule.onNode(isToggleable()).performClick()
+        // The tick may sit under the floating buttons on this small screen: click through semantics.
+        rule.onNode(isToggleable()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         waitFor("Ma kész · 1") // no message; finished items stay visible at the bottom and can be reopened
         rule.onNodeWithText("Ma kész · 1").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) // folded by default
         // The row may sit under the floating buttons here; click through semantics.

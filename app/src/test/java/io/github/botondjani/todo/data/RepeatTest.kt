@@ -47,6 +47,14 @@ class RepeatTest {
         assertNull(advent.rolledForward(now, zone)) // today's stays
     }
 
+    /** On holiday until Dec 10: the open one moves to Dec 11, and so would the next. */
+    @Test fun pausedUntilADay() {
+        val held = advent.paused(LocalDate.of(2026, 12, 10), now, zone)
+        assertEquals(LocalDate.of(2026, 12, 11), held.deadlineDate)
+        assertEquals(LocalDate.of(2026, 12, 11), advent.copy(pausedUntil = LocalDate.of(2026, 12, 10)).nextRepeat(now, zone)!!.deadlineDate)
+        assertEquals(LocalDate.of(2026, 12, 1), held.paused(null, now, zone).deadlineDate) // resumed: today again
+    }
+
     @Test fun routineIsNotUrgent() = assertEquals(3, displayedPriority(advent, now.withHour(18)))
 
     @Test fun tickingMakesTheNextUntickingTakesItBack() = runBlocking {

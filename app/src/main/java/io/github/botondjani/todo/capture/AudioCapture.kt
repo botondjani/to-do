@@ -22,7 +22,8 @@ private const val MAX_MS = 30_000
 /** Below this peak the microphone gives no real sound at all (muted, taken by another app). */
 const val DEAD_MIC_RMS = 40.0
 
-class Recording(val wav: ByteArray, val peakRms: Double)
+/** [spoke]: speech was heard at all (not just the room). */
+class Recording(val wav: ByteArray, val peakRms: Double, val spoke: Boolean = true)
 
 /** Speech = clearly above the room's noise. Mics differ a lot in level. */
 fun speechThreshold(noiseRms: Double) = maxOf(noiseRms * 2.5, 120.0)
@@ -35,7 +36,8 @@ fun speechThreshold(noiseRms: Double) = maxOf(noiseRms * 2.5, 120.0)
 class SpeechEnd {
     private var noise = -1.0
     private var speech = 0.0
-    private var heard = false
+    var heard = false
+        private set
     private var quietMs = 0
     private var elapsed = 0
 
@@ -104,7 +106,7 @@ suspend fun recordUtterance(onLevel: (Float) -> Unit, stop: () -> Boolean): Reco
         recorder.stop()
         recorder.release()
     }
-    Recording(wav(pcm.toByteArray()), peak)
+    Recording(wav(pcm.toByteArray()), peak, end.heard)
 }
 
 /** 44-byte RIFF header + PCM. */

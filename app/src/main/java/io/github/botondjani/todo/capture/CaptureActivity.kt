@@ -75,6 +75,8 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?) {
     var state by remember { mutableStateOf<CaptureState>(if (photo) CaptureState.PickPhoto else CaptureState.Listening()) }
     /** Set while answering a question Gemini asked back: goes along with the next recording. */
     var asked by remember { mutableStateOf<CaptureState.Asking?>(null) }
+    /** After an answer it keeps listening (a conversation); silence then just closes. */
+    var followUp by remember { mutableStateOf(false) }
     val speaker = remember { Speaker(context) }
     DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
     val speakOn by remember { app.settings.speak }.collectAsStateWithLifecycle(true)
@@ -133,7 +135,21 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?) {
             }
             is CaptureState.Saved -> {
                 asked = null
-                s.reply?.let { if (speakOn) speaker.speak(it) }
+                followUp = false
+                // An answer: read it out to the end, then listen for what comes next.
+                s.reply?.let { reply ->
+                    val listenAgain = {
+                        asked = CaptureState.Asking("Kérdezhetsz még, vagy hallgass, és bezárom.", "Erre válaszoltál: \"$reply\"")
+                        followUp = true
+                        attempt++
+                    }
+                    if (speakOn) {
+                        speaker.speak(reply) { listenAgain() }
+                    } else {
+                        kotlinx.coroutines.delay(maxOf(4_000L, reply.length * 60L))
+                        listenAgain()
+                    }
+                }
             }
             else -> Unit
         }
@@ -160,6 +176,11 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?) {
                 onLevel = { level -> (state as? CaptureState.Listening)?.let { state = it.copy(level = level) } },
                 stop = { stopRequested },
             )
+            // Nothing said after an answer: the conversation is over.
+            if (followUp && !recording.spoke) {
+                onClose()
+                return@LaunchedEffect
+            }
             if (recording.peakRms < DEAD_MIC_RMS) {
                 state = CaptureState.Failed("Nem jön hang a mikrofonból. Lehet, hogy másik app használja (pl. hívás, felvétel). Próbáld újra.")
                 return@LaunchedEffect
@@ -209,7 +230,8 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?) {
 
     val saved = state as? CaptureState.Saved
     LaunchedEffect(saved) {
-        if (saved != null) {
+        // An answer keeps the screen for the conversation; it closes after a silence.
+        if (saved != null && saved.reply == null) {
             progress.snapTo(0f)
             // Longer when there's more to read: an answer, or several things.
             val lines = saved.items.size + saved.checklist.size + saved.changes.size

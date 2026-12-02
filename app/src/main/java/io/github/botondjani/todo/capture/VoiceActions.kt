@@ -1,5 +1,7 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.ui.dateLabel
+import io.github.botondjani.todo.data.paused
 import io.github.botondjani.todo.data.Goal
 import io.github.botondjani.todo.data.Step
 import io.github.botondjani.todo.data.ItemType
@@ -32,11 +34,14 @@ import java.time.ZoneId
 /** Something voice did to existing data: shown on the quick card, undone when the card is swiped away. */
 class Change(val title: String, val label: String, val edited: Item? = null, val undo: suspend () -> Unit)
 
-val CHANGE_KINDS = setOf("edit", "done", "delete", "habit_done", "checklist_delete")
+/** What itemChanges handles; steps and pauses have their own. */
+private val ITEM_KINDS = setOf("edit", "done", "delete", "habit_done", "checklist_delete")
+val CHANGE_KINDS = ITEM_KINDS + setOf("step_done", "pause", "resume")
 
 /** Applies what was said about existing data, settings and "Tudás", at once. Ids Gemini made up are skipped. */
 suspend fun applyChanges(app: App, answer: VoiceAnswer, data: VoiceData, categories: List<Category>, names: List<String>): List<Change> =
     itemChanges(app, answer.items, data, categories, names) + habitChanges(app, answer.items, data, categories, names) + goalChanges(app, answer.items, names) +
+        stepChanges(app, answer.items, data) + pauseChanges(app, answer.items, data) +
         settingChanges(app, answer.settings) + knowledgeChanges(app, answer.items)
 
 /** By id, checked against the title Gemini read off the list; by title alone when the id is missing or points elsewhere. */
@@ -47,6 +52,38 @@ fun <T> resolveTarget(ai: AiItem, candidates: List<T>, id: (T) -> Long, title: (
     fun score(t: T) = (stems(title(t)) intersect wanted).size.toDouble() / wanted.size
     if (byId != null && score(byId) > 0) return byId
     return candidates.maxByOrNull(::score)?.takeIf { score(it) >= 0.5 } ?: byId
+}
+
+/** "A tejet megvettem": that step of its todo is ticked. */
+private suspend fun stepChanges(app: App, said: List<AiItem>, data: VoiceData): List<Change> {
+    val dao = app.db.dao()
+    return said.filter { it.kind == "step_done" }.mapNotNull { ai ->
+        val wanted = stems(ai.result.title ?: return@mapNotNull null)
+        val todo = data.items.firstOrNull { it.id == ai.targetId }
+        // In the named todo, or in any todo whose step matches best.
+        val candidates = (todo?.let { data.steps[it.id] } ?: data.steps.values.flatten()).filter { !it.done }
+        val step = candidates.maxByOrNull { (stems(it.title) intersect wanted).size }?.takeIf { (stems(it.title) intersect wanted).isNotEmpty() }
+            ?: return@mapNotNull null
+        dao.upsert(step.copy(done = true))
+        val owner = data.items.firstOrNull { it.id == step.itemId }?.title.orEmpty()
+        Change(step.title, "Lépés kész · $owner") { dao.upsert(step) }
+    }
+}
+
+/** Repeating todos on hold for a holiday, or back on. */
+private suspend fun pauseChanges(app: App, said: List<AiItem>, data: VoiceData): List<Change> {
+    val dao = app.db.dao()
+    val now = LocalDateTime.now()
+    val zone = ZoneId.systemDefault()
+    return said.filter { it.kind == "pause" || it.kind == "resume" }.flatMap { ai ->
+        val until = if (ai.kind == "pause") ai.result.deadlineDate ?: return@flatMap emptyList() else null
+        val repeating = data.items.filter { it.repeatDays != 0 }
+        val targets = if (ai.targetId == null && ai.targetTitle == null) repeating else listOfNotNull(resolveTarget(ai, repeating, { it.id }, { it.title }))
+        targets.map { before ->
+            dao.upsert(before.paused(until, now, zone))
+            Change(before.title, if (until != null) "Szünetel ${dateLabel(until, now.toLocalDate()).removeSuffix(".")}-ig" else "Folytatódik") { dao.upsert(before) }
+        }
+    }
 }
 
 /** A big goal ("cél: félmaraton tavaszig"). */
@@ -158,7 +195,7 @@ private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, c
     val dao = app.db.dao()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
-    return said.filter { it.kind in CHANGE_KINDS }.distinctBy { it.kind to (it.targetId ?: it.targetTitle) }.mapNotNull { ai ->
+    return said.filter { it.kind in ITEM_KINDS }.distinctBy { it.kind to (it.targetId ?: it.targetTitle) }.mapNotNull { ai ->
         when (ai.kind) {
             "habit_done" -> {
                 val habit = resolveTarget(ai, data.habits, { it.id }, { it.title }) ?: return@mapNotNull null

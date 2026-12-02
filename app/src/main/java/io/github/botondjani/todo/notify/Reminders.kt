@@ -29,7 +29,8 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-private const val CHANNEL = "reminders"
+internal const val REMINDER_CHANNEL = "reminders"
+private const val CHANNEL = REMINDER_CHANNEL
 private const val MORNING_GROUP = "morning"
 private const val EXTRA_ITEM = "itemId"
 private const val EXTRA_REVIEW = "review"
@@ -93,6 +94,8 @@ object Reminders {
                 val morning = if (now.toLocalTime() < MORNING_END) morningItems(items, today) else emptyList()
                 morning.forEach { post(context, it, categories[it.categoryId], MORNING_GROUP) }
                 if (morning.size > 1) postMorningSummary(context, morning)
+                // Weekly habits running out of week: a nudge with "Megvan".
+                if (now.toLocalTime() < MORNING_END) HabitNudge.post(context)
                 app.settings.update { it.copy(lastMorning = today) }
             }
             val review = nextReviewAt(now, settings.reviewDay, settings.reviewTime, settings.lastReview)

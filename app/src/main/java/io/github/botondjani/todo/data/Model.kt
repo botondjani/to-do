@@ -62,6 +62,8 @@ data class Item(
     val repeatTime: LocalTime? = null,
     /** Where it happens: an address or a Google Maps link; opens in Maps. */
     val location: String? = null,
+    /** A repeating todo on hold (holiday): no occurrence until after this day. */
+    val pausedUntil: LocalDate? = null,
 )
 
 /** A saved place for arrival reminders ("Jelenlegi helyem mentése"). */

@@ -201,7 +201,12 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
             if (item.repeatDays != 0) {
                 Icon(Icons.Default.Refresh, contentDescription = "Ismétlődik", Modifier.size(12.dp))
                 Text(
-                    listOfNotNull(repeatLabel(item.repeatDays), item.repeatTime?.let(::timeLabel), item.repeatUntil?.let { "${dateLabel(it, now.toLocalDate()).removeSuffix(".")}-ig" })
+                    listOfNotNull(
+                        repeatLabel(item.repeatDays),
+                        item.repeatTime?.let(::timeLabel),
+                        item.repeatUntil?.let { "${dateLabel(it, now.toLocalDate()).removeSuffix(".")}-ig" },
+                        item.pausedUntil?.takeIf { it >= now.toLocalDate() }?.let { "szünetel ${dateLabel(it, now.toLocalDate()).removeSuffix(".")}-ig" },
+                    )
                         .joinToString(" "),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

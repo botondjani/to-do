@@ -1,5 +1,9 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import io.github.botondjani.todo.data.whatNow
+import io.github.botondjani.todo.data.NowPick
 import io.github.botondjani.todo.data.upcomingChecklist
 import io.github.botondjani.todo.data.itemFromShared
 import io.github.botondjani.todo.data.checklistEditDate
@@ -173,6 +177,11 @@ fun AppRoot(
     val openGoal = goals?.firstOrNull { it.id == openGoalId }.takeIf { screen == Screen.GOALS }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
     var addingChecklist by remember { mutableStateOf(false) }
+    /** The todo in focus mode (full screen). */
+    var focusingId by remember { mutableStateOf<Long?>(null) }
+    /** "Mit csináljak most?": the suggestion shown, and the ones passed over. */
+    var nowPick by remember { mutableStateOf<NowPick?>(null) }
+    var nowSkipped by remember { mutableStateOf(emptySet<Long>()) }
     var editingMilestone by remember { mutableStateOf<Milestone?>(null) }
     var sharing by remember { mutableStateOf<Triple<String, String, List<ShareLine>>?>(null) }
     val reviews by remember { dao.reviews() }.collectAsStateWithLifecycle(emptyList())
@@ -483,6 +492,11 @@ fun AppRoot(
                         doneToday = doneToday,
                         onReopen = { item -> write { reopen(item) } },
                         onDelete = ::delete,
+                        onWhatNow = {
+                            nowSkipped = emptySet()
+                            nowPick = whatNow(todos.orEmpty(), now)
+                            if (nowPick == null) message("Nincs nyitott teendő. Pihenj.")
+                        },
                         others = sorted.orEmpty().filter { !isForToday(it, now) } - unsortedToday.toSet(),
                         tomorrow = now.toLocalDate().plusDays(1).let { day ->
                             // Ordered as it will stand tomorrow morning: what's urgent then comes first.
@@ -588,6 +602,14 @@ fun AppRoot(
                 null
             },
             onDismiss = { editing = null },
+            onFocus = if (item.id != 0L && item.type == ItemType.TODO) {
+                {
+                    editing = null
+                    focusingId = item.id
+                }
+            } else {
+                null
+            },
             onMakeHabit = if (item.id != 0L && item.type == ItemType.TODO) {
                 {
                     habitFrom = item
@@ -650,6 +672,48 @@ fun AppRoot(
     }
 
     sharing?.let { (title, subtitle, lines) -> SharePreview(title, subtitle, lines) { sharing = null } }
+    }
+
+    nowPick?.let { pick ->
+        AlertDialog(
+            onDismissRequest = { nowPick = null },
+            title = { Text("Most ezt:") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(pick.item.title, style = MaterialTheme.typography.titleLarge)
+                    Text(pick.reason, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    nowPick = null
+                    focusingId = pick.item.id
+                }) { Text("Kezdjük (fókusz)") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    nowSkipped = nowSkipped + pick.item.id
+                    nowPick = whatNow(todos.orEmpty(), now, nowSkipped) ?: run { message("Nincs több ötletem."); null }
+                }) { Text("Másikat") }
+            },
+        )
+    }
+
+    focusingId?.let { id -> todos?.firstOrNull { it.id == id } }?.let { item ->
+        // The clock runs while in focus (it's the todo's own timer, so the time is kept).
+        LaunchedEffect(item.id) { if (running?.itemId != item.id) timer(item.id, null) }
+        FocusScreen(
+            item = item,
+            startedAt = running?.takeIf { it.itemId == item.id }?.startedAt,
+            onDone = {
+                focusingId = null
+                complete(item)
+            },
+            onExit = {
+                focusingId = null
+                if (running?.itemId == item.id) timer(item.id, null)
+            },
+        )
     }
 
     if (addingChecklist) {

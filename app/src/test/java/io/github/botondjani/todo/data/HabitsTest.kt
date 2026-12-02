@@ -60,4 +60,13 @@ class HabitsTest {
         assertEquals(1, weekly.remainingThisWeek(ticked, wednesday))
         assertEquals(0, weekly.remainingThisWeek(ticked + days(2), wednesday))
     }
+
+    /** Heti 3×: on Wednesday with nothing done (5 days left) no nudge yet; on Friday with 2 left, yes. */
+    @Test fun nudgeWhenTheWeekGetsTight() {
+        assertEquals(false, weekly.needsNudge(emptySet(), wednesday))
+        val friday = monday.plusDays(4)
+        assertEquals(true, weekly.needsNudge(setOf(monday), friday)) // 2 left, 3 days left
+        assertEquals(false, weekly.needsNudge(setOf(monday, friday), friday)) // done today
+        assertEquals(false, daily.needsNudge(emptySet(), friday))
+    }
 }

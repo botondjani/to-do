@@ -68,6 +68,17 @@ fun Habit.weeklyDone(done: Set<LocalDate>, today: LocalDate): Int {
 /** How many more this week to reach the goal (0 when it's reached). */
 fun Habit.remainingThisWeek(done: Set<LocalDate>, today: LocalDate): Int = (weeklyTarget() - weeklyDone(done, today)).coerceAtLeast(0)
 
+/**
+ * A weekly goal getting tight: not done today, and only as many days left this week (today included) as still
+ * needed, or one more. Then it's worth a nudge in the morning.
+ */
+fun Habit.needsNudge(done: Set<LocalDate>, today: LocalDate): Boolean {
+    if (frequency != Frequency.WEEKLY || today in done) return false
+    val left = remainingThisWeek(done, today)
+    val daysLeft = 7 - (today.dayOfWeek.value - 1)
+    return left > 0 && left >= daysLeft - 1
+}
+
 /** Shown on Ma: scheduled today, or a weekly goal not reached yet. */
 fun Habit.dueToday(done: Set<LocalDate>, today: LocalDate): Boolean = when (frequency) {
     Frequency.WEEKLY -> weeklyDone(done, today) < timesPerWeek
