@@ -234,6 +234,16 @@ class GeminiTest {
         assertTrue(p.contains("5 | Kulcs | minden nap | ma: megvan"))
     }
 
+    /** Gemini may mark a todo quick; a "Gyors" set by hand stays. */
+    @Test fun quickTodos() {
+        val r = parseAudioAnswer("""{"transcript":"ki kell venni a pénzt a perselyből","items":[{"kind":"todo","title":"Pénz kivétele a perselyből","quick":true}]}""")
+            .items.single().result
+        assertEquals(true, r.quick)
+        assertEquals(true, applyResult(Item(title = "Pénz", rawText = "…"), r, categories).quick)
+        assertEquals(true, applyResult(Item(title = "Pénz", quick = true), r.copy(quick = false), categories).quick) // by hand wins
+        assertEquals(false, applyEdit(Item(title = "Pénz", quick = true), r.copy(quick = false), categories).quick) // "ez nem gyors"
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

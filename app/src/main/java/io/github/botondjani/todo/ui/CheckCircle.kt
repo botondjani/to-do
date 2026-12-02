@@ -108,6 +108,20 @@ fun Tile(
     }
 }
 
+/** Green "Gyors" label: done in a few minutes. */
+@Composable
+fun QuickBadge() {
+    Text(
+        "Gyors",
+        Modifier
+            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 5.dp),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.tertiary,
+    )
+}
+
 /** Small "P4" badge; orange when the priority is high (4–5). */
 @Composable
 fun PriorityBadge(shown: Int, raised: Boolean) {

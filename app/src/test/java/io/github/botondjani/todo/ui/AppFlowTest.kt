@@ -136,6 +136,7 @@ class AppFlowTest {
             dao.upsert(Item(title = "Pitch deck átnézése", categoryId = 1, priority = 4, deadlineDate = today.plusDays(2)))
             val shop = dao.insert(io.github.botondjani.todo.data.Place(name = "bolt", latitude = 47.5, longitude = 19.0))
             dao.upsert(Item(title = "Futócipő vásárlás", priority = 1, durationMinutes = 60, placeId = shop))
+            dao.upsert(Item(title = "Pénz kivétele a perselyből", quick = true, deadlineDate = today))
             dao.upsert(Item(title = "Fogorvos", scheduledAt = today.atTime(23, 30), location = "Bécsi út 12", note = "Leletek"))
             dao.upsert(Item(title = "NFC-s edzésindító", type = ItemType.IDEA))
             dao.upsert(Item(title = "Számlák rendezése", categoryId = 2, status = io.github.botondjani.todo.data.ItemStatus.DONE, completedAt = java.time.Instant.now()))

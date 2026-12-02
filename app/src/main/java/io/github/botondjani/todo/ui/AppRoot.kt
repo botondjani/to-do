@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.material.icons.filled.Done
 import io.github.botondjani.todo.notify.withReminder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
@@ -121,6 +122,7 @@ enum class Screen(val title: String, val icon: ImageVector, val group: String) {
     CALENDAR("Naptár", Icons.Default.DateRange, "Napi"),
     INBOX("Beérkezett", Icons.Default.Email, "Napi"),
     SEARCH("Keresés", Icons.Default.Search, "Napi"),
+    QUICK("Gyors teendők", Icons.Default.Done, "Napi"),
     HABITS("Szokások", Icons.Default.Refresh, "Hosszabb távon"),
     GOALS("Célok", Icons.Default.Star, "Hosszabb távon"),
     IDEAS("Ötletek", Icons.Default.Create, "Hosszabb távon"),
@@ -203,9 +205,6 @@ fun AppRoot(
     val sorted = todos?.sortedForDisplay(now)
     val todayStart = now.toLocalDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
     val doneToday by remember(todayStart) { dao.doneSince(todayStart) }.collectAsStateWithLifecycle(emptyList())
-    val unsortedToday = sorted.orEmpty().filter {
-        it.categoryId == null && it.deadlineDate == null && it.scheduledAt == null && it.createdAt >= todayStart
-    }
 
     fun write(block: suspend AppDao.() -> Unit) {
         app.scope.launch { dao.block() }
@@ -272,6 +271,7 @@ fun AppRoot(
         Screen.TODAY -> Item(deadlineDate = now.toLocalDate())
         Screen.ALL -> Item(categoryId = filter)
         Screen.IDEAS -> Item(type = ItemType.IDEA)
+        Screen.QUICK -> Item(quick = true)
         Screen.GOALS -> Item(goalId = openGoal?.id)
         else -> Item()
     }
@@ -490,12 +490,14 @@ fun AppRoot(
                         doneToday = doneToday,
                         onReopen = { item -> write { reopen(item) } },
                         onDelete = ::delete,
+                        quickCount = todos.orEmpty().count { it.quick },
+                        onQuick = { screen = Screen.QUICK },
                         onWhatNow = {
                             nowSkipped = emptySet()
                             nowPick = whatNow(todos.orEmpty(), now)
                             if (nowPick == null) message("Nincs nyitott teendő. Pihenj.")
                         },
-                        others = sorted.orEmpty().filter { !isForToday(it, now) } - unsortedToday.toSet(),
+                        others = sorted.orEmpty().filter { !isForToday(it, now) },
                         tomorrow = now.toLocalDate().plusDays(1).let { day ->
                             // Ordered as it will stand tomorrow morning: what's urgent then comes first.
                             todos.orEmpty().filter { it.deadlineDate == day || it.scheduledAt?.toLocalDate() == day }
@@ -510,7 +512,6 @@ fun AppRoot(
                         tomorrowChecklist = notifySettings?.let { upcomingChecklist(now, it.checklistTime, it.eveningTime, checklist) }.orEmpty(),
                         tomorrowIsToday = notifySettings?.let { checklistEditDate(now, it.checklistTime) == now.toLocalDate() } == true,
                         onOpenChecklist = { screen = Screen.CHECKLIST },
-                        unsorted = unsortedToday,
                         focus = reviews.firstOrNull { it.weekStart == weekStart(now.toLocalDate()).minusWeeks(1) }?.focus.orEmpty(),
                         habits = habits.orEmpty(),
                         habitDone = habitDone,
@@ -524,6 +525,7 @@ fun AppRoot(
                         list(sorted?.filter { filter == null || it.categoryId == filter }, "Nincs itt semmi.", true)
                     }
                     Screen.INBOX -> list(sorted?.filter { it.categoryId == null }, "A Beérkezett üres. Így szép.", true)
+                    Screen.QUICK -> list(sorted?.filter { it.quick }, "Nincs gyors teendő. Mondd: „ez gyors”, vagy jelöld a szerkesztőben.", true)
                     Screen.HABITS -> HabitList(
                         habits, habitDone, categories, running?.habitId,
                         onClick = { viewingHabitId = it.id },

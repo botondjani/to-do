@@ -1,5 +1,10 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.setValue
@@ -54,6 +59,9 @@ fun TodayScreen(
     others: List<Item>,
     /** "Mit csináljak most?": one todo for right now. */
     onWhatNow: () -> Unit = {},
+    /** Open quick todos, and the list of them. */
+    quickCount: Int = 0,
+    onQuick: () -> Unit = {},
     /** Morning "ne hagyd otthon" items still to tick. */
     checklist: List<Pair<ChecklistItem, Boolean>>,
     /** (item, was it ticked): ticks or unticks. */
@@ -63,8 +71,6 @@ fun TodayScreen(
     /** After midnight, before the list's start time: the "next morning" is this one. */
     tomorrowIsToday: Boolean = false,
     onOpenChecklist: () -> Unit,
-    /** Written down today without date or category: would otherwise only be in the inbox. */
-    unsorted: List<Item>,
     /** Next week's focus from the last weekly review. */
     focus: String,
     habits: List<Habit>,
@@ -77,7 +83,7 @@ fun TodayScreen(
     if (today == null) return
     val date = now.toLocalDate()
     val todayHabits = habits.filter { val done = habitDone[it.id].orEmpty(); it.dueToday(done, date) || date in done }
-    if (today.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty() && tomorrowChecklist.isEmpty() && unsorted.isEmpty() && tomorrow.isEmpty() && others.isEmpty()) {
+    if (today.isEmpty() && todayHabits.isEmpty() && focus.isBlank() && checklist.isEmpty() && doneToday.isEmpty() && tomorrowChecklist.isEmpty() && tomorrow.isEmpty() && others.isEmpty()) {
         EmptyState(EMPTY)
         return
     }
@@ -86,7 +92,8 @@ fun TodayScreen(
     var doneOpen by rememberSaveable { mutableStateOf(false) }
     val shown = if (today.isEmpty()) tomorrow.map { it.id }.toSet() else emptySet()
     val rest = others.filter { it.id !in shown }
-    val todayAll = today + unsorted
+    // Only what is really for today: undated new ones are with the rest (and in Beérkezett if uncategorized).
+    val todayAll = today
     LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 250.dp)) {
         if (checklist.isNotEmpty()) {
             item(key = "checklist") { ChecklistCard(checklist, onChecklistTick) }
@@ -103,7 +110,20 @@ fun TodayScreen(
         }
         // One glance: how much of today is done.
         if (todayAll.isNotEmpty() || doneToday.isNotEmpty()) {
-            item(key = "progress") { DayProgress(open = todayAll.size, done = doneToday.size, onWhatNow = onWhatNow) }
+            item(key = "progress") { DayProgress(open = todayAll.size, done = doneToday.size) }
+        }
+        // Two shortcuts: one thing for right now, or the quick ones for a spare few minutes.
+        item(key = "shortcuts") {
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(onClick = onWhatNow, label = { Text("Mit csináljak most?") })
+                if (quickCount > 0) {
+                    AssistChip(
+                        onClick = onQuick,
+                        label = { Text("Gyors teendők · $quickCount") },
+                        leadingIcon = { Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape)) },
+                    )
+                }
+            }
         }
         if (todayAll.isEmpty()) {
             if (doneToday.isEmpty()) item { Text(EMPTY, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -116,10 +136,6 @@ fun TodayScreen(
         }
         items(today, key = { it.id }) { item ->
             ItemRow(item, byId[item.categoryId], now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), onDelete = { onDelete(item) })
-        }
-        // Written down today without date or category: part of today, with a nudge to sort it.
-        items(unsorted, key = { "n${it.id}" }) { item ->
-            ItemRow(item, null, now, { onClick(item) }, { onDone(item) }, Modifier.animateItem(), hint = "Még besorolatlan – koppints rá", onDelete = { onDelete(item) })
         }
         if (todayHabits.isNotEmpty()) {
             item(key = "habits") { SectionHeader("Szokások", todayHabits.size) }
@@ -155,18 +171,14 @@ fun TodayScreen(
 
 /** "3 maradt · 2 kész" with a thin bar. */
 @Composable
-private fun DayProgress(open: Int, done: Int, onWhatNow: () -> Unit) {
-    Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 2.dp, bottom = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (open == 0) "Mára minden kész." else listOfNotNull("$open maradt", "$done kész".takeIf { done > 0 }).joinToString(" · "),
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = onWhatNow) { Text("Mit csináljak most?") }
-        }
-        LinearProgressIndicator(progress = { done.toFloat() / (open + done) }, Modifier.fillMaxWidth().padding(end = 12.dp), drawStopIndicator = {})
+private fun DayProgress(open: Int, done: Int) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            if (open == 0) "Mára minden kész." else listOfNotNull("$open maradt", "$done kész".takeIf { done > 0 }).joinToString(" · "),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LinearProgressIndicator(progress = { done.toFloat() / (open + done) }, Modifier.fillMaxWidth(), drawStopIndicator = {})
     }
 }
 

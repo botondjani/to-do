@@ -235,6 +235,8 @@ fun ItemEditor(
                 }
                 Field("Időigény") {
                     ChipRow {
+                        // "Gyors": a few minutes, it shows with a green label and in "Gyors teendők".
+                        FilterChip(selected = item.quick, onClick = { item = item.copy(quick = !item.quick) }, label = { Text("Gyors") })
                         listOf(null to "–", 15 to "15 p", 30 to "30 p", 60 to "1 ó", 120 to "2 ó").forEach { (minutes, label) ->
                             FilterChip(
                                 selected = item.durationMinutes == minutes,

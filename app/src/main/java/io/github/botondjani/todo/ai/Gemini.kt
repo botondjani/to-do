@@ -40,6 +40,8 @@ data class AiResult(
     val deadlineDate: LocalDate?,
     val deadlineTime: LocalTime?,
     val scheduledAt: LocalDateTime?,
+    /** Quick to do (a few minutes, nothing to prepare); null = not said / not sure. */
+    val quick: Boolean? = null,
 )
 
 /** Bad key / model / request: retrying won't help until the settings change. [message] is Gemini's own. */
@@ -75,6 +77,9 @@ private val fieldRules = """
     - scheduled_at: konkrét időpont, ha óra szerepel „-ig” nélkül („5-kor”).
     - Napszak: ha nem mondok „reggel”-t / „hajnal”-t / „délelőtt”-öt, az 1–7 óra délután/este („holnap 6” = 18:00, soha nem
       hajnal 6). 8–11 között a teendőből döntsd el (munka, iskola, orvos inkább délelőtt; vacsora, buli, mozi, hívás este inkább este).
+    - quick: true, ha pár perc alatt, előkészület nélkül elvégezhető (pl. pénzt kivenni a perselyből, egy üzenetet
+      elküldeni, egy időpontot lefoglalni telefonon); true akkor is, ha azt mondom, hogy gyors; false, ha azt mondom, nem
+      gyors, vagy egyértelműen hosszabb. Ha nem tudod eldönteni, null.
     Ami nem derül ki, legyen null. Ne találj ki semmit.
 """.trimIndent()
 
@@ -96,7 +101,8 @@ private val schema = JSONObject()
             .put("priority", nullable("integer"))
             .put("deadline_date", nullable("string").put("description", "YYYY-MM-DD"))
             .put("deadline_time", nullable("string").put("description", "HH:MM"))
-            .put("scheduled_at", nullable("string").put("description", "YYYY-MM-DDTHH:MM")),
+            .put("scheduled_at", nullable("string").put("description", "YYYY-MM-DDTHH:MM"))
+            .put("quick", nullable("boolean")),
     )
     .put("required", JSONArray().put("title"))
 
@@ -126,6 +132,7 @@ private fun parseResult(json: JSONObject): AiResult {
         deadlineDate = str("deadline_date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
         deadlineTime = str("deadline_time")?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
         scheduledAt = str("scheduled_at")?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
+        quick = if (json.has("quick") && !json.isNull("quick")) json.optBoolean("quick") else null,
     )
 }
 
@@ -134,7 +141,8 @@ private fun parseResult(json: JSONObject): AiResult {
  * (if it names an existing one) and, for spoken items, what the offline rules left empty.
  */
 fun applyResult(item: Item, result: AiResult, categories: List<Category>): Item {
-    var out = item.copy(aiPending = false)
+    // Gemini may say it's quick; it never takes away a "Gyors" set by hand.
+    var out = item.copy(aiPending = false, quick = item.quick || result.quick == true)
     if (out.categoryId == null) {
         categories.firstOrNull { it.name.equals(result.category, ignoreCase = true) }?.let { out = out.copy(categoryId = it.id) }
     }
@@ -216,6 +224,7 @@ fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     result.title?.let { out = out.copy(title = it) }
     findCategory(result.category, categories)?.let { out = out.copy(categoryId = it.id) }
     result.priority?.let { out = out.copy(priority = it) }
+    result.quick?.let { out = out.copy(quick = it) } // "ez gyors" / "ez nem gyors"
     result.scheduledAt?.let { out = out.copy(scheduledAt = it) }
     result.deadlineDate?.let { out = out.copy(deadlineDate = it, deadlineTime = result.deadlineTime) }
     return out

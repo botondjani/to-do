@@ -66,6 +66,8 @@ data class Item(
     val pausedUntil: LocalDate? = null,
     /** The voice note it was said in, kept on request ("ezt mentsd el"): a WAV in the app's files. */
     val audioFile: String? = null,
+    /** Done in a few minutes ("pénzt kivenni a perselyből"): a green "Gyors" label; set by Gemini or by hand. */
+    @ColumnInfo(defaultValue = "0") val quick: Boolean = false,
 )
 
 /** A saved place for arrival reminders ("Jelenlegi helyem mentése"). */

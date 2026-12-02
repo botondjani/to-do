@@ -170,7 +170,7 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
     val place = item.placeId?.let { LocalPlaces.current[it] }
     val steps = LocalSteps.current[item.id]
     if (!showsPriority && category == null && item.deadlineDate == null && item.scheduledAt == null && place == null && steps == null &&
-        item.location == null && item.note.isBlank() && item.audioFile == null
+        item.location == null && item.note.isBlank() && item.audioFile == null && !item.quick
     ) return
     val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -180,6 +180,7 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
                 val shown = displayedPriority(item, now)
                 if (shown != 3) PriorityBadge(shown, raised = shown > item.priority) // 3 is the default: no badge
             }
+            if (item.quick && item.type == ItemType.TODO) QuickBadge()
             if (category != null) {
                 CategoryDot(category)
                 Text(category.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)

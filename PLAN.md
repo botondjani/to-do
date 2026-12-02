@@ -32,6 +32,8 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Legjobb hét:** kész teendők + teljesített szokásalkalmak száma.
 - **Heti N× szokás:** minden nap látszik a Ma nézetben, amíg a heti cél nincs meg.
 - **Időmérő:** egyszerre csak egy fut; új indítása leállítja a futót. A futó mérés az adatbázisban él (appbezárást túléli), a fejléc alatti sávban látszik és állítható le. Teendőnél a szerkesztőből indítható, a mért idő ott látszik.
+- **Ma oldal javítás:** a „Holnap” rész csak üres mai listánál látszik, és csak akkor marad ki a holnapi a „Többi teendő”-ből (eddig besorolatlan mai elem mellett a holnapiak sehol nem látszottak).
+- **Gyors teendők:** `Item.quick` (DB 17): a Gemini jelöli (pár perc, előkészület nélkül), vagy kérésre („ez gyors”), vagy kézzel (szerkesztő, Időigény sor „Gyors”). Zöld „Gyors” címke; a Gemini nem veszi le a kézzel adottat. Ma oldalon „Gyors teendők · N” gomb → külön lista (menüben is).
 - **Megosztás bármiből:** `ShareActivity` (a rögzítő képernyő, de nem zárolt képernyőn): szöveg/link → Gemini (`understandText`, link → „Elolvasni: …” + link a megjegyzésben, Maps → helyszín, cikk → ötlet), kép → mint a fotó. Gemini nélkül: `itemFromShared`. A MainActivity megosztás-célja megszűnt.
 - **Hangjegyzet csak kérésre:** „ezt mentsd el” → `keep_audio`, a felvétel WAV-ként a teendő mellé (`Item.audioFile`, DB 16); szerkesztőben lejátszás/törlés, a sorban mikrofon ikon.
 - **Elakadt teendők:** heti összegzés 5. lépése: egy hétnél régebbi, és 3× halasztott / dátum nélküli / 3+ napja lejárt (ismétlődő soha) → Holnapra / Kisebbre bontom / Töröld; a heti értesítés mondja, hány van.
@@ -67,7 +69,7 @@ Minden fázis végén: zöld CI, aláírt APK a Pages oldalon, és a „Kész, h
 - **Ma kész:** a ma befejezett teendők a Ma nézet és a nagy widget alján látszanak, onnan visszanyithatók.
 - **Gemini hangfelvétel:** a beszédküszöb a háttérzajhoz igazodik (első 300 ms), MIC forrás (erősítéssel); a felvétel mindig a Geminihez megy, csak teljesen néma mikrofonnál áll meg.
 - **Navigáció:** alsó sáv (Ma, Összes, Szokások, Célok); jobb felső ☰ → jobbról becsúszó, csoportosított menü (Napi / Hosszabb távon / Visszanézés / Beállítás). A menüből nyitott képernyőkön bal felül vissza-nyíl (az utolsó alsó fülre). A menü csak gombbal nyílik (jobb széli húzás ütközne a sor-törléssel).
-- **Ma nézet még:** a következő reggel listája („Holnap reggel ne felejtsd”), amint van rajta csak arra a reggelre szóló elem (napközben felvéve), este (esti időtől) mindenképp (`upcomingChecklist`); a ma felírt, dátum és kategória nélküli teendők külön részben.
+- **Ma nézet még:** a következő reggel listája („Holnap reggel ne felejtsd”), amint van rajta csak arra a reggelre szóló elem (napközben felvéve), este (esti időtől) mindenképp (`upcomingChecklist`); (A „ma felírt, besorolatlan” külön blokk megszűnt: dátum nélküli új teendő a „Többi teendő” közé kerül, kategória nélkül a Beérkezettbe is.)
 - **Ma nézet, ha mára nincs több:** „Holnap” rész a holnapi határidős/időpontos teendőkkel, holnap reggeli sürgősség szerint. A mára elvégzettek egysoros, áthúzott sorok.
 - **Törlés:** sort balra húzva, „Visszavonás” snackbarral (Ma, listák); a szerkesztőben is.
 - **Hangos beállítások:** némítás, éjszakai/munkaidő csend, esti emlékeztető, heti összegzés (most már ki is kapcsolható), reggeli lista ideje; „jegyezd meg…” → Tudás. Minden visszavonható a gyorskártyán.
