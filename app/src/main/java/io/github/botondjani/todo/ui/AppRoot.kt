@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.itemFromShared
 import io.github.botondjani.todo.data.checklistEditDate
 import io.github.botondjani.todo.data.checklistMorning
 import io.github.botondjani.todo.data.reopen
@@ -132,6 +133,8 @@ fun AppRoot(
     onReviewOpened: () -> Unit = {},
     openNew: Boolean = false,
     onNewOpened: () -> Unit = {},
+    shared: String? = null,
+    onSharedOpened: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as App
@@ -270,6 +273,14 @@ fun AppRoot(
             screen = Screen.TODAY
             editing = Item(deadlineDate = LocalDate.now())
             onNewOpened()
+        }
+    }
+
+    LaunchedEffect(shared) {
+        shared?.let {
+            screen = Screen.TODAY
+            editing = itemFromShared(it)
+            onSharedOpened()
         }
     }
 

@@ -1,5 +1,9 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Edit
+import io.github.botondjani.todo.data.locationLabel
+import io.github.botondjani.todo.data.mapsUri
 import androidx.compose.material.icons.filled.Refresh
 import io.github.botondjani.todo.data.repeatLabel
 import androidx.compose.animation.core.animateFloatAsState
@@ -164,7 +168,10 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
     val showsPriority = item.type == ItemType.TODO && displayedPriority(item, now) != 3
     val place = item.placeId?.let { LocalPlaces.current[it] }
     val steps = LocalSteps.current[item.id]
-    if (!showsPriority && category == null && item.deadlineDate == null && item.scheduledAt == null && place == null && steps == null) return
+    if (!showsPriority && category == null && item.deadlineDate == null && item.scheduledAt == null && place == null && steps == null &&
+        item.location == null && item.note.isBlank()
+    ) return
+    val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(color = muted)) {
@@ -176,6 +183,17 @@ fun ItemMeta(item: Item, category: Category?, now: LocalDateTime) {
                 CategoryDot(category)
                 Text(category.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            // The location opens Maps right from the row.
+            item.location?.let { location ->
+                Row(
+                    Modifier.clickable { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, mapsUri(location))) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.Place, contentDescription = null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(locationLabel(location), color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (item.note.isNotBlank()) Icon(Icons.Default.Edit, contentDescription = "Van megjegyzés", Modifier.size(12.dp))
             steps?.let { (done, all) ->
                 Icon(Icons.Default.CheckCircle, contentDescription = "Lépések", Modifier.size(12.dp))
                 Text("$done/$all")

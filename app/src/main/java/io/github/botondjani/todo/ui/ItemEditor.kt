@@ -1,5 +1,7 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.material.icons.filled.Place
+import io.github.botondjani.todo.data.mapsUri
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.text.style.TextDecoration
@@ -134,6 +136,14 @@ fun ItemEditor(
                     ) { Text(type.label) }
                 }
             }
+            // Anything else worth keeping with it, right under the title.
+            OutlinedTextField(
+                value = item.note,
+                onValueChange = { item = item.copy(note = it) },
+                label = { Text("Megjegyzés") },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
             // Steps right under the title: they're part of what the todo is.
             if (item.type == ItemType.TODO && initial.id != 0L) StepsSection(initial.id)
             Field("Kategória") { CategoryChips(categories, item.categoryId, "Nincs", { item = item.copy(categoryId = it) }) }
@@ -169,8 +179,24 @@ fun ItemEditor(
                         leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) },
                     )
                 }
+                // An address or a Google Maps link: opens in Maps.
+                val context = LocalContext.current
+                OutlinedTextField(
+                    value = item.location.orEmpty(),
+                    onValueChange = { item = item.copy(location = it.ifBlank { null }) },
+                    label = { Text("Helyszín (cím vagy Google Maps link)") },
+                    singleLine = true,
+                    trailingIcon = item.location?.let { location ->
+                        {
+                            IconButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, mapsUri(location))) }) {
+                                Icon(Icons.Default.Place, contentDescription = "Megnyitás térképen")
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (places.isNotEmpty()) {
-                    Field("Helyszín") {
+                    Field("Érkezéskor") {
                         ChipRow {
                             FilterChip(item.placeId == null, onClick = { item = item.copy(placeId = null) }, label = { Text("Nincs") })
                             places.forEach { place ->
@@ -216,12 +242,6 @@ fun ItemEditor(
                     TextButton(onClick = onTimer) { Text(if (timerRunning) "Időmérő leállítása" else "Időmérő indítása") }
                 }
             }
-            OutlinedTextField(
-                value = item.note,
-                onValueChange = { item = item.copy(note = it) },
-                label = { Text("Jegyzet") },
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 if (onMakeHabit != null) TextButton(onClick = onMakeHabit) { Text("Legyen szokás") }

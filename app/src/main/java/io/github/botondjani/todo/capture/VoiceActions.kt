@@ -184,7 +184,13 @@ private suspend fun itemChanges(app: App, said: List<AiItem>, data: VoiceData, c
                         Change(before.title, "Kipipálva") { dao.reopen(before) }
                     }
                     else -> {
-                        val applied = applyEdit(before, ai.result.copy(title = ai.result.title?.let { tidyTitle(it, names) }), categories)
+                        val applied = applyEdit(before, ai.result.copy(title = ai.result.title?.let { tidyTitle(it, names) }), categories).let { e ->
+                            // A note is added to what's there; a location replaces it.
+                            e.copy(
+                                note = ai.note?.let { listOf(e.note, it).filter(String::isNotBlank).joinToString("\n") } ?: e.note,
+                                location = ai.location ?: e.location,
+                            )
+                        }
                         val edited = if (ai.repeatDays != 0) {
                             applied.startRepeat(ai.repeatDays, ai.repeatUntil, ai.remindAt?.toLocalTime(), LocalDateTime.now(), zone)
                         } else {

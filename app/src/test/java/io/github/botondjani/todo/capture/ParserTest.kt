@@ -153,4 +153,14 @@ class ParserTest {
         assertEquals(t(7), p.time)
         assertEquals("Edzés", p.title)
     }
+
+    @Test fun noteByVoice() {
+        val p = parse("holnap fogorvos és megjegyzésbe tedd be hogy hozd a leleteket", categories, now)
+        assertEquals("Fogorvos", p.title)
+        assertEquals("Hozd a leleteket", p.note)
+        assertEquals(d(12, 1), p.date)
+        assertEquals("Hozd a leleteket", p.toItem().note)
+        // The word alone in a title stays in the title.
+        assertEquals("", parse("megjegyzések átnézése", categories, now).note)
+    }
 }

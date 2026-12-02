@@ -163,6 +163,10 @@ data class AiItem(
     val repeatUntil: LocalDate? = null,
     /** Small steps inside the todo (new one), or steps to add (edit). */
     val steps: List<String> = emptyList(),
+    /** "Megjegyzésbe tedd be, hogy…": the note (added to an existing one on edit). */
+    val note: String? = null,
+    /** An address or place name; opens in Maps. */
+    val location: String? = null,
 )
 
 /** "habit": how often. [days]: 1 = Monday. */
@@ -235,6 +239,8 @@ private val audioSchema: JSONObject = run {
         .put("target_id", nullable("integer"))
         .put("target_title", nullable("string"))
         .put("steps", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")))
+        .put("note", nullable("string"))
+        .put("location", nullable("string"))
         .put("repeat_days", JSONObject().put("type", "array").put("items", JSONObject().put("type", "integer")).put("description", "ismétlődés napjai, 1 = hétfő … 7 = vasárnap; minden nap = 1–7"))
         .put("repeat_until", nullable("string").put("description", "YYYY-MM-DD"))
         .put("habit_frequency", nullable("string").put("description", "daily | weekly | days"))
@@ -344,6 +350,10 @@ private fun voiceRules(source: String) = """
     on, day, time), checklist (reggeli lista kezdete: time). Különben üres lista.
     - steps: kis lépések a teendőn belül („bevásárlás: tej, kenyér, sajt” → title „Bevásárlás”, steps ["Tej","Kenyér","Sajt"]).
       Meglévőnél ("edit") a hozzáadandó lépések („a bevásárláshoz írd fel a tojást” → steps ["Tojás"]). Különben üres.
+    - note: ha megjegyzést mondok hozzá („…és megjegyzésbe tedd be, hogy a kapukód 1234”, „jegyezd hozzá, hogy…”): a
+      megjegyzés szövege; meglévőnél ("edit") a hozzáírandó rész. A title-be ne kerüljön bele. Különben null.
+    - location: ha helyszínt mondok („a Bécsi út 12-ben”, „a Westendben”): a cím vagy hely neve, ahogy a térképen keresném.
+      Különben null.
     reply: ha kérdezek („mi van holnap?”, „mennyi teendőm van ma?”), rövid, tegező magyar válasz a listák alapján
     (felolvasom, ezért egy-két természetes mondat, lista és jelek nélkül). Ha csak rögzítek vagy módosítok, null.
     question: ha nem egyértelmű, melyik meglévő elemről beszélek (több is illik rá), vagy egy módosításhoz hiányzik a lényeg,
@@ -471,6 +481,8 @@ fun parseAudioAnswer(text: String): VoiceAnswer {
                 targetTitle = obj.optString("target_title").takeIf { obj.has("target_title") && !obj.isNull("target_title") && it.isNotBlank() },
                 repeatDays = obj.optJSONArray("repeat_days")?.let { a -> (0 until a.length()).map { a.optInt(it) }.filter { it in 1..7 }.fold(0) { bits, d -> bits or (1 shl (d - 1)) } } ?: 0,
                 repeatUntil = obj.optString("repeat_until").takeIf { obj.has("repeat_until") && !obj.isNull("repeat_until") }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                note = obj.optString("note").takeIf { obj.has("note") && !obj.isNull("note") && it.isNotBlank() }?.trim(),
+                location = obj.optString("location").takeIf { obj.has("location") && !obj.isNull("location") && it.isNotBlank() }?.trim(),
                 steps = obj.optJSONArray("steps")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }.orEmpty(),
                 habit = obj.optString("habit_frequency").takeIf { obj.has("habit_frequency") && !obj.isNull("habit_frequency") }?.let { frequency ->
                     HabitSpec(

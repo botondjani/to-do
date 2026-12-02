@@ -164,7 +164,16 @@ object Voice {
         }
         val newOnes = said.filter { (it.kind == "todo" || it.kind == "idea") && !it.result.title.isNullOrBlank() }
         val todos = newOnes.map { ai ->
-            val base = applyResult(Item(type = if (ai.kind == "idea") ItemType.IDEA else ItemType.TODO, title = tidyTitle(ai.result.title!!, names), rawText = answer.transcript), ai.result, categories)
+            val base = applyResult(
+                Item(
+                    type = if (ai.kind == "idea") ItemType.IDEA else ItemType.TODO,
+                    title = tidyTitle(ai.result.title!!, names),
+                    rawText = answer.transcript,
+                    note = ai.note.orEmpty(),
+                    location = ai.location,
+                ),
+                ai.result, categories,
+            )
             if (ai.repeatDays != 0 && base.type == ItemType.TODO) {
                 // An asked-for standing task: a series, reminding each day at the asked time.
                 withReminder(base.copy(repeatDays = ai.repeatDays, repeatUntil = ai.repeatUntil, repeatTime = ai.remindAt?.toLocalTime() ?: base.scheduledAt?.toLocalTime()))

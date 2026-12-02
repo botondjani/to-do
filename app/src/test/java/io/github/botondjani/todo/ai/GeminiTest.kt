@@ -199,6 +199,15 @@ class GeminiTest {
         assertTrue(followUp.contains("Előzmény") && followUp.contains("töröld az orvost") && followUp.contains("a fogorvost"))
     }
 
+    @Test fun noteAndLocation() {
+        val item = parseAudioAnswer(
+            """{"transcript":"holnap fogorvos a Bécsi út 12-ben és megjegyzésbe tedd be hogy hozd a leleteket",
+               "items":[{"kind":"todo","title":"Fogorvos","note":"Hozd a leleteket","location":"Bécsi út 12"}]}""",
+        ).items.single()
+        assertEquals("Hozd a leleteket", item.note)
+        assertEquals("Bécsi út 12", item.location)
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

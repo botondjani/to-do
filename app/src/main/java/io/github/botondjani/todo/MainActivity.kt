@@ -18,6 +18,8 @@ class MainActivity : ComponentActivity() {
     private val openItemId = mutableStateOf<Long?>(null)
     private val openReview = mutableStateOf(false)
     private val openNew = mutableStateOf(false)
+    /** Text shared from another app (a place from Google Maps): opens as a new todo. */
+    private val shared = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,6 +28,7 @@ class MainActivity : ComponentActivity() {
             openItemId.value = Reminders.itemIdFrom(intent)
             openReview.value = Reminders.isReview(intent)
             openNew.value = intent.getBooleanExtra(EXTRA_NEW, false)
+            shared.value = sharedText(intent)
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
             }
@@ -39,6 +42,8 @@ class MainActivity : ComponentActivity() {
                     onReviewOpened = { openReview.value = false },
                     openNew = openNew.value,
                     onNewOpened = { openNew.value = false },
+                    shared = shared.value,
+                    onSharedOpened = { shared.value = null },
                 )
             }
         }
@@ -49,7 +54,11 @@ class MainActivity : ComponentActivity() {
         openItemId.value = Reminders.itemIdFrom(intent)
         openReview.value = Reminders.isReview(intent)
         openNew.value = intent.getBooleanExtra(EXTRA_NEW, false)
+        shared.value = sharedText(intent)
     }
+
+    private fun sharedText(intent: Intent) =
+        intent.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
 
     companion object {
         /** Open the editor for a new todo (widget "+"). */

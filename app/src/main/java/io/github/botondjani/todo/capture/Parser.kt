@@ -26,12 +26,14 @@ data class Parsed(
     val repeatDays: Int = 0,
     /** "Minden reggel emlékeztess…" without a time or "feladat": a daily item on the morning checklist, not a todo. */
     val morningList: Boolean = false,
+    /** "…és megjegyzésbe tedd be, hogy XY": XY. */
+    val note: String = "",
 ) {
     /** A repeating one still needs [startRepeat] (it knows today). */
     fun toItem(): Item {
         val todo = type == ItemType.TODO
         if (todo && repeatDays != 0) {
-            return Item(type = type, title = title, categoryId = categoryId, priority = priority ?: 3, placeId = placeId, repeatDays = repeatDays, repeatTime = time)
+            return Item(type = type, title = title, categoryId = categoryId, priority = priority ?: 3, placeId = placeId, repeatDays = repeatDays, repeatTime = time, note = note)
         }
         val appointment = todo && scheduled && date != null && time != null
         return Item(
@@ -43,6 +45,7 @@ data class Parsed(
             deadlineTime = time.takeIf { todo && !appointment && date != null },
             scheduledAt = if (appointment) date.atTime(time) else null,
             placeId = placeId.takeIf { todo },
+            note = note,
         )
     }
 }
@@ -76,6 +79,9 @@ private val leadingFillers = setOf(
 )
 private val pmWords = setOf("délután", "este")
 private val dayPartWords = pmWords + setOf("reggel", "délelőtt", "éjjel")
+/** Only the asking form counts ("és megjegyzésbe tedd be, hogy…", "megjegyzés: …"), not the word in a title. */
+private val noteTail = Regex("""[,.]?\s*(?:(?:és\s+)?(?:a\s+)?megjegyzés\p{L}*\s+(?:tedd|írd|rakd)\s+(?:be|bele|hozzá)|és\s+(?:a\s+)?megjegyzés\p{L}*|megjegyzés\s*:)\s*,?\s*(?:hogy\s+)?(.*)$""", RegexOption.IGNORE_CASE)
+
 /** Asking for a standing task ("állandó feladat") makes a repeating todo, not a checklist item. */
 private val taskWords = listOf("feladat", "teendő", "állandó", "ismétlődő")
 private val partTimes = mapOf(
@@ -116,6 +122,11 @@ fun tidyTitle(title: String, names: List<String> = emptyList()): String {
  * Example: "a startupok alatt új teendő, emailek kiküldése péntekig".
  */
 fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: List<Place> = emptyList(), names: List<String> = emptyList()): Parsed {
+    // "…és megjegyzésbe tedd be, hogy XY": XY is the note; the rest is parsed as usual.
+    val noteMatch = noteTail.find(text)
+    if (noteMatch != null && noteMatch.groupValues[1].isNotBlank()) {
+        return parse(text.substring(0, noteMatch.range.first), categories, now, places, names).copy(note = noteMatch.groupValues[1].trim().replaceFirstChar { it.uppercase() })
+    }
     val raw = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val words = raw.map { it.lowercase().trim(',', '.', '!', '?', ':', ';') }
     val used = BooleanArray(words.size)

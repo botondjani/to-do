@@ -64,8 +64,9 @@ class AppFlowTest {
         rule.onNode(hasText("Ma") and isSelectable()).performClick()
         rule.onNodeWithContentDescription("Új elem").performClick()
         rule.onNode(hasText("Mi a teendő?") and hasSetTextAction()).performTextInput("Emailek kiküldése")
-        rule.onNodeWithText("Otthon").performClick()
-        rule.onNodeWithText("5").performScrollTo().performClick()
+        // The sheet is short on this small test screen: click through semantics, not by position.
+        rule.onNodeWithText("Otthon").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.onNodeWithText("5").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.onNodeWithText("Mentés").performClick()
         waitFor("P5")
 
@@ -133,7 +134,7 @@ class AppFlowTest {
             dao.upsert(Item(title = "Pitch deck átnézése", categoryId = 1, priority = 4, deadlineDate = today.plusDays(2)))
             val shop = dao.insert(io.github.botondjani.todo.data.Place(name = "bolt", latitude = 47.5, longitude = 19.0))
             dao.upsert(Item(title = "Futócipő vásárlás", priority = 1, durationMinutes = 60, placeId = shop))
-            dao.upsert(Item(title = "Fogorvos", scheduledAt = today.atTime(23, 30)))
+            dao.upsert(Item(title = "Fogorvos", scheduledAt = today.atTime(23, 30), location = "Bécsi út 12", note = "Leletek"))
             dao.upsert(Item(title = "NFC-s edzésindító", type = ItemType.IDEA))
             dao.upsert(Item(title = "Számlák rendezése", categoryId = 2, status = io.github.botondjani.todo.data.ItemStatus.DONE, completedAt = java.time.Instant.now()))
             dao.upsert(io.github.botondjani.todo.data.Habit(1, "Edzés", frequency = io.github.botondjani.todo.data.Frequency.WEEKLY, timesPerWeek = 3))

@@ -60,6 +60,8 @@ data class Item(
     val repeatUntil: LocalDate? = null,
     /** Each occurrence reminds at this time of its day. */
     val repeatTime: LocalTime? = null,
+    /** Where it happens: an address or a Google Maps link; opens in Maps. */
+    val location: String? = null,
 )
 
 /** A saved place for arrival reminders ("Jelenlegi helyem mentése"). */
