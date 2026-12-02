@@ -35,5 +35,17 @@ fun checklistOpen(now: LocalDateTime, start: LocalTime, items: List<ChecklistIte
     return checklistFor(today, items).filter { it.id !in done }
 }
 
+/**
+ * This morning's whole list with what's ticked, for the screen and the widget: ticked items stay (crossed),
+ * and the list goes only once everything is ticked. Empty before the start time.
+ */
+fun checklistMorning(now: LocalDateTime, start: LocalTime, items: List<ChecklistItem>, ticks: List<ChecklistTick>): List<Pair<ChecklistItem, Boolean>> {
+    if (now.toLocalTime() < start) return emptyList()
+    val today = now.toLocalDate()
+    val done = ticks.filter { it.date == today }.map { it.itemId }.toSet()
+    val list = checklistFor(today, items).map { it to (it.id in done) }
+    return list.takeIf { l -> l.any { !it.second } }.orEmpty()
+}
+
 fun nextChecklistAt(now: LocalDateTime, start: LocalTime): LocalDateTime =
     now.toLocalDate().atTime(start).let { if (it > now) it else it.plusDays(1) }

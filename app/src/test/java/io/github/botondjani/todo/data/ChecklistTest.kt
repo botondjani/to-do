@@ -41,4 +41,15 @@ class ChecklistTest {
         assertEquals(listOf(advent), checklistFor(LocalDate.of(2026, 12, 24), listOf(advent)))
         assertEquals(emptyList<ChecklistItem>(), checklistFor(LocalDate.of(2026, 12, 25), listOf(advent)))
     }
+
+    /** Ticked items stay on the screen and the widget until the whole list is done. */
+    @Test fun morningListStaysUntilAllTicked() {
+        val now = java.time.LocalDateTime.of(2026, 12, 2, 7, 0)
+        val keys = ChecklistItem(1, "Kulcs", daily = true)
+        val advent = ChecklistItem(2, "Adventi kalendárium", daily = true)
+        val oneTicked = listOf(ChecklistTick(1, now.toLocalDate()))
+        assertEquals(listOf(keys to true, advent to false), checklistMorning(now, LocalTime.of(6, 0), listOf(keys, advent), oneTicked))
+        val allTicked = oneTicked + ChecklistTick(2, now.toLocalDate())
+        assertEquals(emptyList<Pair<ChecklistItem, Boolean>>(), checklistMorning(now, LocalTime.of(6, 0), listOf(keys, advent), allTicked))
+    }
 }

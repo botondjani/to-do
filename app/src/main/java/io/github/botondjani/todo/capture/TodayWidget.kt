@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.checklistMorning
 import io.github.botondjani.todo.data.reopen
 import io.github.botondjani.todo.data.complete
 import android.content.Context
@@ -56,7 +57,6 @@ import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemStatus
 import io.github.botondjani.todo.data.checklistFor
-import io.github.botondjani.todo.data.checklistOpen
 import io.github.botondjani.todo.data.displayedPriority
 import io.github.botondjani.todo.data.dueToday
 import io.github.botondjani.todo.data.isForToday
@@ -83,7 +83,8 @@ private class WidgetData(
     val now: LocalDateTime,
     val todos: List<Item>,
     val habits: List<Pair<Habit, Boolean>>,
-    val checklist: List<ChecklistItem>,
+    /** This morning's list with ticks; stays whole until everything is ticked. */
+    val checklist: List<Pair<ChecklistItem, Boolean>>,
     /** Nothing left for today: what tomorrow morning's "ne hagyd otthon" list holds. */
     val tomorrowChecklist: List<ChecklistItem>,
     val categories: Map<Long, Category>,
@@ -106,7 +107,7 @@ private suspend fun load(context: Context): WidgetData {
         now = now,
         todos = todos,
         habits = habits,
-        checklist = checklistOpen(now, app.settings.current().checklistTime, checklistItems, dao.checklistTicks().first()),
+        checklist = checklistMorning(now, app.settings.current().checklistTime, checklistItems, dao.checklistTicks().first()),
         tomorrowChecklist = if (todos.isEmpty()) checklistFor(today.plusDays(1), checklistItems) else emptyList(),
         categories = dao.categories().first().associateBy { it.id },
         done = dao.doneSinceNow(today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()),
@@ -190,10 +191,16 @@ class TodayWidget : GlanceAppWidget() {
                         Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
                             Column(GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(GlanceTheme.colors.primaryContainer).padding(10.dp)) {
                                 Text("Ne hagyd otthon!", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onPrimaryContainer))
-                                data.checklist.forEach { item ->
+                                data.checklist.forEach { (item, done) ->
                                     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(item.title, maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onPrimaryContainer))
-                                        Tick(false, "Megvan: ${item.title}", actionRunCallback<ChecklistAction>(actionParametersOf(ItemKey to item.id)), GlanceTheme.colors.onPrimaryContainer)
+                                        Text(
+                                            item.title, maxLines = 1, modifier = GlanceModifier.defaultWeight(),
+                                            style = TextStyle(
+                                                fontSize = 14.sp, color = GlanceTheme.colors.onPrimaryContainer,
+                                                textDecoration = if (done) TextDecoration.LineThrough else null,
+                                            ),
+                                        )
+                                        Tick(done, if (done) "Visszavétel: ${item.title}" else "Megvan: ${item.title}", actionRunCallback<ChecklistAction>(actionParametersOf(ItemKey to item.id)), GlanceTheme.colors.onPrimaryContainer)
                                     }
                                 }
                             }
@@ -288,7 +295,7 @@ class NextWidget : GlanceAppWidget() {
                 val rest = data.todos.size - 1
                 Text(
                     when {
-                        data.checklist.isNotEmpty() -> "Ne hagyd otthon: ${data.checklist.joinToString(", ") { it.title }}"
+                        data.checklist.isNotEmpty() -> "Ne hagyd otthon: ${data.checklist.filter { !it.second }.joinToString(", ") { it.first.title }}"
                         data.tomorrowChecklist.isNotEmpty() -> "Holnap reggel: ${data.tomorrowChecklist.joinToString(", ") { it.title }}"
                         rest > 0 -> "+$rest még mára"
                         next != null -> meta(next, data).ifEmpty { "Ez az utolsó mára" }
@@ -329,7 +336,10 @@ class ReopenAction : ActionCallback {
 class ChecklistAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ItemKey] ?: return
-        (context.applicationContext as App).db.dao().tick(ChecklistTick(id, LocalDate.now()))
+        // Tick, or untick if it already was (ticked items stay on the widget until all are done).
+        val dao = (context.applicationContext as App).db.dao()
+        val tick = ChecklistTick(id, LocalDate.now())
+        if (dao.checklistTicks().first().contains(tick)) dao.untick(tick) else dao.tick(tick)
         updateWidgets(context)
     }
 }

@@ -73,7 +73,7 @@ class GoalsUiTest {
         rule.setContent {
             AppTheme {
                 Surface {
-                    ChecklistCard(listOf(io.github.botondjani.todo.data.ChecklistItem(1, "Kulcs", daily = true), io.github.botondjani.todo.data.ChecklistItem(2, "Edzőcucc")), {})
+                    ChecklistCard(listOf(io.github.botondjani.todo.data.ChecklistItem(1, "Kulcs", daily = true) to true, io.github.botondjani.todo.data.ChecklistItem(2, "Edzőcucc") to false), { _, _ -> })
                 }
             }
         }

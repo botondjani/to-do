@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.checklistMorning
 import io.github.botondjani.todo.data.reopen
 import io.github.botondjani.todo.data.complete
 import android.content.Intent
@@ -80,7 +81,6 @@ import io.github.botondjani.todo.data.Goal
 import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Milestone
 import io.github.botondjani.todo.data.ChecklistTick
-import io.github.botondjani.todo.data.checklistOpen
 import io.github.botondjani.todo.data.checklistFor
 import io.github.botondjani.todo.data.dueToday
 import io.github.botondjani.todo.data.weekStart
@@ -448,8 +448,10 @@ fun AppRoot(
                             todos.orEmpty().filter { it.deadlineDate == day || it.scheduledAt?.toLocalDate() == day }
                                 .sortedForDisplay(day.atTime(MORNING))
                         },
-                        checklist = notifySettings?.let { checklistOpen(now, it.checklistTime, checklist, checklistTicks) }.orEmpty(),
-                        onChecklistTick = { item -> write { tick(ChecklistTick(item.id, now.toLocalDate())) } },
+                        checklist = notifySettings?.let { checklistMorning(now, it.checklistTime, checklist, checklistTicks) }.orEmpty(),
+                        onChecklistTick = { item, done ->
+                            write { ChecklistTick(item.id, now.toLocalDate()).let { if (done) untick(it) else tick(it) } }
+                        },
                         tomorrowChecklist = notifySettings?.takeIf { now.toLocalTime() >= it.eveningTime }
                             ?.let { checklistFor(now.toLocalDate().plusDays(1), checklist) }.orEmpty(),
                         onOpenChecklist = { screen = Screen.CHECKLIST },

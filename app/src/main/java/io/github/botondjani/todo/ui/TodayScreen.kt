@@ -38,8 +38,9 @@ fun TodayScreen(
     /** Every other open todo, so nothing written down is out of sight. */
     others: List<Item>,
     /** Morning "ne hagyd otthon" items still to tick. */
-    checklist: List<ChecklistItem>,
-    onChecklistTick: (ChecklistItem) -> Unit,
+    checklist: List<Pair<ChecklistItem, Boolean>>,
+    /** (item, was it ticked): ticks or unticks. */
+    onChecklistTick: (ChecklistItem, Boolean) -> Unit,
     /** After the evening time: what tomorrow morning's checklist will hold. */
     tomorrowChecklist: List<ChecklistItem>,
     onOpenChecklist: () -> Unit,

@@ -1,5 +1,7 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -53,7 +55,7 @@ private val dayName = DateTimeFormatter.ofPattern("EEEE", Locale.forLanguageTag(
 
 /** Top of Ma in the morning: pulses until everything is ticked. */
 @Composable
-fun ChecklistCard(open: List<ChecklistItem>, onTick: (ChecklistItem) -> Unit) {
+fun ChecklistCard(items: List<Pair<ChecklistItem, Boolean>>, onToggle: (ChecklistItem, Boolean) -> Unit) {
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
         0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "pulse",
     )
@@ -66,10 +68,17 @@ fun ChecklistCard(open: List<ChecklistItem>, onTick: (ChecklistItem) -> Unit) {
     ) {
         Column(Modifier.padding(start = 16.dp, end = 2.dp, top = 12.dp, bottom = 4.dp)) {
             Text("Ne hagyd otthon!", style = MaterialTheme.typography.titleLarge)
-            open.forEach { item ->
+            // Ticked ones stay (crossed out) until the whole list is done; a tap unticks.
+            items.forEach { (item, done) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    CheckCircle(checked = false, onCheckedChange = { onTick(item) })
+                    Text(
+                        item.title,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                        textDecoration = if (done) TextDecoration.LineThrough else null,
+                    )
+                    CheckCircle(checked = done, onCheckedChange = { onToggle(item, done) })
                 }
             }
         }
