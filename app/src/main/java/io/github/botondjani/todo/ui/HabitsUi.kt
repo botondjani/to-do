@@ -1,5 +1,17 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.material3.rememberModalBottomSheetState
+import io.github.botondjani.todo.data.remainingThisWeek
+import io.github.botondjani.todo.data.weekStart
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -123,12 +135,15 @@ fun HabitRow(
                     Text(
                         listOfNotNull(
                             frequencyLabel(habit),
-                            "${habit.weeklyDone(done, today)}/${habit.weeklyTarget()}",
+                            "a héten ${habit.weeklyDone(done, today)}/${habit.weeklyTarget()}",
                             streakLabel(habit, habit.streak(done, today)),
                         ).joinToString(" · "),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            WeekDots(done, today)
         }
         if (habit.timed) {
             IconButton(onClick = { onTimer(habit) }) {
@@ -142,6 +157,99 @@ fun HabitRow(
         CheckCircle(checked = today in done, onCheckedChange = { onToggle(habit) })
     }
 }
+
+/** This week Monday → Sunday: filled = done, ring = today; the tick on the right is for today. */
+@Composable
+private fun WeekDots(done: Set<LocalDate>, today: LocalDate) {
+    val start = weekStart(today)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+        (0L..6L).map { start.plusDays(it) }.forEach { day ->
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .background(if (day in done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    .then(if (day == today) Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape) else Modifier),
+            )
+        }
+    }
+}
+
+/**
+ * A habit up close: this week's count and what's left, the streak, the last five weeks (a tap ticks or unticks
+ * a day, also a missed one), and when it was done.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HabitDetail(habit: Habit, done: Set<LocalDate>, onToggleDay: (LocalDate) -> Unit, onEdit: () -> Unit, onDismiss: () -> Unit) {
+    val today = LocalDate.now()
+    val left = habit.remainingThisWeek(done, today)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column {
+                Text(habit.title, style = MaterialTheme.typography.titleLarge)
+                Text(frequencyLabel(habit), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${habit.weeklyDone(done, today)}/${habit.weeklyTarget()}", style = MaterialTheme.typography.displaySmall)
+                Text(
+                    if (left == 0) "Megvan a heti cél." else "a héten · még $left kell",
+                    Modifier.padding(bottom = 6.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            streakLabel(habit, habit.streak(done, today))?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            Text("Az elmúlt 4 hét (koppints egy napra a pipához)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth()) {
+                dayNames.forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall) }
+            }
+            val firstWeek = weekStart(today).minusWeeks(3)
+            (0L..3L).forEach { w ->
+                Row(Modifier.fillMaxWidth()) {
+                    (0L..6L).map { firstWeek.plusWeeks(w).plusDays(it) }.forEach { day ->
+                        val isDone = day in done
+                        val future = day > today
+                        Box(Modifier.weight(1f).height(38.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier
+                                    .size(34.dp)
+                                    .background(if (isDone) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, CircleShape)
+                                    .then(if (day == today) Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                    .then(if (future) Modifier else Modifier.clickable { onToggleDay(day) })
+                                    .semantics { contentDescription = "${day.format(dayFormat)}${if (isDone) ", kész" else ""}" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "${day.dayOfMonth}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = when {
+                                        isDone -> MaterialTheme.colorScheme.onPrimaryContainer
+                                        future -> MaterialTheme.colorScheme.outline
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            val recent = done.filter { it <= today }.sortedDescending().take(10)
+            if (recent.isNotEmpty()) {
+                Text("Mikor csináltad", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                recent.forEach { Text(it.format(dayFormat)) }
+            } else {
+                Text("Még egyszer sem pipáltad. Ma kezdheted.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onEdit) { Text("Szerkesztés") }
+            }
+        }
+    }
+}
+
+private val dayFormat = java.time.format.DateTimeFormatter.ofPattern("MMMM d., EEEE", java.util.Locale.forLanguageTag("hu"))
 
 /** Running timer strip under the top bar. */
 @Composable

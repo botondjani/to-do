@@ -65,6 +65,9 @@ fun Habit.weeklyDone(done: Set<LocalDate>, today: LocalDate): Int {
     return done.count { it in start..today && scheduledOn(it) }
 }
 
+/** How many more this week to reach the goal (0 when it's reached). */
+fun Habit.remainingThisWeek(done: Set<LocalDate>, today: LocalDate): Int = (weeklyTarget() - weeklyDone(done, today)).coerceAtLeast(0)
+
 /** Shown on Ma: scheduled today, or a weekly goal not reached yet. */
 fun Habit.dueToday(done: Set<LocalDate>, today: LocalDate): Boolean = when (frequency) {
     Frequency.WEEKLY -> weeklyDone(done, today) < timesPerWeek

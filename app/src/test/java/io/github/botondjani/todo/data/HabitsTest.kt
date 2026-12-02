@@ -52,4 +52,12 @@ class HabitsTest {
         assertFalse(mwf.dueToday(emptySet(), wednesday.minusDays(1)))
         assertEquals(3, mwf.weeklyTarget())
     }
+
+    /** "Heti 3×": a tick a day; the card says how many this week and how many are left. */
+    @Test fun weeklyCountsDailyTicks() {
+        val ticked = days(0, 1) // Monday and Tuesday of this week
+        assertEquals(2, weekly.weeklyDone(ticked, wednesday))
+        assertEquals(1, weekly.remainingThisWeek(ticked, wednesday))
+        assertEquals(0, weekly.remainingThisWeek(ticked + days(2), wednesday))
+    }
 }

@@ -112,4 +112,19 @@ class GoalsUiTest {
         }
         shot("goals-trophies")
     }
+
+    @Test fun habitRow() {
+        val today = LocalDate.now()
+        val weekly = io.github.botondjani.todo.data.Habit(1, "Edzés", frequency = io.github.botondjani.todo.data.Frequency.WEEKLY, timesPerWeek = 3)
+        rule.setContent {
+            AppTheme {
+                Surface {
+                    HabitRow(weekly, null, setOf(today, today.minusDays(9)), false, {}, {}, {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        val file = File("build/screenshots/habit-row.png").apply { parentFile?.mkdirs() }
+        file.outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

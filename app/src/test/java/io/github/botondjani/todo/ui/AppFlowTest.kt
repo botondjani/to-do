@@ -169,5 +169,10 @@ class AppFlowTest {
         waitFor("Pitch deck átnézése")
         rule.onNodeWithText("Emailek kiküldése").performClick()
         shot("editor-$mode")
+        rule.onNodeWithText("Mentés").performClick() // closes the editor
+        rule.onNode(hasText("Szokások") and isSelectable()).performClick()
+        rule.onNodeWithText("Edzés").performClick()
+        waitFor("Mikor csináltad")
+        shot("habit-$mode")
     }
 }

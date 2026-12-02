@@ -165,6 +165,8 @@ fun AppRoot(
     var editing by remember { mutableStateOf<Item?>(null) }
     var editingCategory by remember { mutableStateOf<Category?>(null) }
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
+    /** Habit details (week, calendar, history); editing from there. */
+    var viewingHabitId by remember { mutableStateOf<Long?>(null) }
     /** The todo being turned into [editingHabit]: deleted once the habit is saved. */
     var habitFrom by remember { mutableStateOf<Item?>(null) }
     var openGoalId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -501,7 +503,7 @@ fun AppRoot(
                         habits = habits.orEmpty(),
                         habitDone = habitDone,
                         runningHabitId = running?.habitId,
-                        onHabitClick = { editingHabit = it },
+                        onHabitClick = { viewingHabitId = it.id },
                         onHabitToggle = ::toggleHabit,
                         onHabitTimer = { timer(null, it.id) },
                     )
@@ -512,7 +514,7 @@ fun AppRoot(
                     Screen.INBOX -> list(sorted?.filter { it.categoryId == null }, "A Beérkezett üres. Így szép.", true)
                     Screen.HABITS -> HabitList(
                         habits, habitDone, categories, running?.habitId,
-                        onClick = { editingHabit = it },
+                        onClick = { viewingHabitId = it.id },
                         onToggle = ::toggleHabit,
                         onTimer = { timer(null, it.id) },
                     )
@@ -602,6 +604,19 @@ fun AppRoot(
             } else {
                 null
             },
+        )
+    }
+
+    viewingHabitId?.let { id -> habits?.firstOrNull { it.id == id } }?.let { habit ->
+        HabitDetail(
+            habit = habit,
+            done = habitDone[habit.id].orEmpty(),
+            onToggleDay = { day -> write { toggleHabit(habit.id, day) } },
+            onEdit = {
+                viewingHabitId = null
+                editingHabit = habit
+            },
+            onDismiss = { viewingHabitId = null },
         )
     }
 
