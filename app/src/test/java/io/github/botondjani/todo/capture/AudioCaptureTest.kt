@@ -41,4 +41,13 @@ class SpeechEndTest {
     }
 
     @Test fun givesUpWhenNothingIsSaid() = assertEquals(80, run(List(100) { 50.0 }))
+
+    /** On a bus: loud background, a voice not far above it, short gaps between words; then a real pause. */
+    @Test fun noisyBusLetsYouFinish() {
+        val words = List(12) { listOf(1300.0, 1500.0) }.flatten() // 2.4 s of talking, louder and quieter words
+        val gap = List(6) { 900.0 } // 0.6 s between thoughts: not the end
+        val audio = List(3) { 800.0 } + words + gap + words + gap + words + List(40) { 850.0 }
+        val talking = 3 + words.size * 3 + gap.size * 2
+        assertEquals(talking + 22, run(audio)) // stops only after 2.2 s of quiet
+    }
 }

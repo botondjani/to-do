@@ -46,7 +46,8 @@ import java.time.LocalDateTime
 
 sealed interface CaptureState {
     /** [manualStop]: Gemini mode, the user can say "kész" with a button. */
-    data class Listening(val partial: String = "", val level: Float = 0f, val manualStop: Boolean = false) : CaptureState
+    /** [auto]: sends by itself at a pause; off after a tap ("hosszan mondom"), then only "Kész" sends. */
+    data class Listening(val partial: String = "", val level: Float = 0f, val manualStop: Boolean = false, val auto: Boolean = true) : CaptureState
     data object Thinking : CaptureState
     data class Failed(val message: String) : CaptureState
     /** [changes]: what voice did to existing data; [reply]: the answer to a question. */
@@ -77,6 +78,7 @@ fun CaptureCard(
     onFinish: () -> Unit = {},
     onCamera: () -> Unit = {},
     onGallery: () -> Unit = {},
+    onKeepListening: () -> Unit = {},
 ) {
     Box(
         Modifier
@@ -92,7 +94,7 @@ fun CaptureCard(
                 .padding(12.dp),
         ) {
             when (state) {
-                is CaptureState.Listening -> Panel { Listening(state, onClose, onFinish) }
+                is CaptureState.Listening -> Panel(onClick = { if (state.manualStop) onKeepListening() }) { Listening(state, onClose, onFinish) }
                 CaptureState.Thinking -> Panel {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         CircularProgressIndicator(Modifier.size(28.dp))
@@ -152,7 +154,15 @@ private fun ColumnScope.Listening(state: CaptureState.Listening, onCancel: () ->
         }
         Column(Modifier.weight(1f)) {
             Text(state.partial.ifBlank { "Figyelek…" }, style = MaterialTheme.typography.titleMedium)
-            Text("Mondd, mit kell csinálni.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                when {
+                    !state.manualStop -> "Mondd, mit kell csinálni."
+                    state.auto -> "Szünetnél magától küldöm. Hosszan mondod? Koppints ide."
+                    else -> "Végig hallgatlak: nyomd a Kész-t, ha végeztél."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
     Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -100,6 +100,8 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?, sh
     val progress = remember { Animatable(0f) }
 
     var stopRequested by remember { mutableStateOf(false) }
+    /** Off after a tap on the card: noisy place or a long thought, only "Kész" sends. */
+    var autoStop by remember { mutableStateOf(true) }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) attempt++ else state = CaptureState.Failed("Mikrofon-engedély nélkül nem megy.")
@@ -198,11 +200,13 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?, sh
         val names = knowledgeNames(knowledge)
         if (key != null && online) {
             stopRequested = false
+            autoStop = true
             val question = asked
             state = CaptureState.Listening(question?.question ?: "Hallgatlak…", manualStop = true)
             val recording = recordUtterance(
                 onLevel = { level -> (state as? CaptureState.Listening)?.let { state = it.copy(level = level) } },
                 stop = { stopRequested },
+                auto = { autoStop },
             )
             // Nothing said after an answer: the conversation is over.
             if (followUp && !recording.spoke) {
@@ -278,6 +282,10 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?, sh
         onRetry = { attempt++ },
         onType = { state = CaptureState.Editing(Item()) },
         onFinish = { stopRequested = true },
+        onKeepListening = {
+            autoStop = false
+            (state as? CaptureState.Listening)?.let { state = it.copy(auto = false) }
+        },
         onCamera = { camera.launch(photoUri) },
         onGallery = { gallery.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onEdit = {
