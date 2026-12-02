@@ -56,7 +56,7 @@ class AppFlowTest {
 
         rule.onNodeWithContentDescription("Menü", useUnmergedTree = true).performClick()
         rule.onNodeWithText("Kategóriák").performScrollTo().performClick()
-        rule.onNodeWithContentDescription("Új kategória").performClick()
+        rule.onNodeWithContentDescription("Új elem").performClick()
         rule.onNode(hasText("Név") and hasSetTextAction()).performTextInput("Otthon")
         rule.onNodeWithText("Mentés").performClick()
         waitFor("Otthon")

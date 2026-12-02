@@ -48,19 +48,23 @@ class CaptureActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val photo = intent.getBooleanExtra(EXTRA_PHOTO, false)
-        setContent { AppTheme { CaptureScreen(onClose = ::finish, photo = photo) } }
+        val kind = intent.getStringExtra(EXTRA_KIND)
+        setContent { AppTheme { CaptureScreen(onClose = ::finish, photo = photo, kind = kind) } }
     }
 
     companion object {
         /** Start with a photo instead of listening. */
         const val EXTRA_PHOTO = "photo"
+
+        /** Started from Szokások / Célok / Reggeli lista / Ötletek: what to make when it isn't clear (habit, goal, checklist, idea). */
+        const val EXTRA_KIND = "kind"
     }
 }
 
 private class SpeechError(val code: Int) : Exception("speech $code")
 
 @Composable
-private fun CaptureScreen(onClose: () -> Unit, photo: Boolean) {
+private fun CaptureScreen(onClose: () -> Unit, photo: Boolean, kind: String?) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val dao = app.db.dao()
@@ -114,7 +118,7 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean) {
                 state = CaptureState.Failed("Nem tudtam megnyitni a képet.")
                 return@launch
             }
-            Voice.run(app, { Voice.understandPhoto(app, key, jpeg) }) { state = it }
+            Voice.run(app, { Voice.understandPhoto(app, key, jpeg, kind) }) { state = it }
         }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) readPhoto(photoUri) }
@@ -162,7 +166,7 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean) {
             }
             state = CaptureState.Thinking
             // In the app's scope: closing this screen doesn't stop it (the result then comes as a notification).
-            Voice.run(app, { Voice.understand(app, key, recording.wav, question?.history) }) { state = it }
+            Voice.run(app, { Voice.understand(app, key, recording.wav, question?.history, kind) }) { state = it }
             return@LaunchedEffect
         }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -198,11 +202,7 @@ private fun CaptureScreen(onClose: () -> Unit, photo: Boolean) {
                 return@LaunchedEffect
             }
             val parsed = parse(text, currentCategories, LocalDateTime.now(), currentPlaces, names)
-            state = if (parsed.morningList) {
-                Voice.save(app, emptyList(), listOf(io.github.botondjani.todo.data.ChecklistItem(title = parsed.title, daily = true)))
-            } else {
-                Voice.save(app, listOf(withReminder(parsed.toItem().copy(rawText = text, aiPending = true))))
-            }
+            state = Voice.saveParsed(app, parsed, kind) { withReminder(it.copy(rawText = text, aiPending = true)) }
             return@LaunchedEffect
         }
     }

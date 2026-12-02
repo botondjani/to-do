@@ -52,7 +52,7 @@ class WidgetRenderTest {
             app.db.dao().upsert(io.github.botondjani.todo.data.Habit(1, "Edzés"))
             app.db.dao().toggleHabit(1, LocalDate.now())
         }
-        render(TodayWidget(), DpSize(300.dp, 300.dp), "today")
+        render(TodayWidget(), DpSize(320.dp, 150.dp), "today")
         render(NextWidget(), DpSize(300.dp, 70.dp), "next")
     }
 

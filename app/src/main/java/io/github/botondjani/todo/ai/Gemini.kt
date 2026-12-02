@@ -210,7 +210,7 @@ fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     return out
 }
 
-val VOICE_KINDS = listOf("todo", "idea", "checklist", "edit", "done", "delete", "habit", "habit_done", "checklist_delete", "knowledge")
+val VOICE_KINDS = listOf("todo", "idea", "checklist", "goal", "edit", "done", "delete", "habit", "habit_done", "checklist_delete", "knowledge")
 val SETTING_NAMES = listOf("mute", "night", "work", "evening", "review", "checklist")
 
 private val settingSchema: JSONObject = JSONObject()
@@ -283,6 +283,8 @@ fun audioPrompt(
     heard: String? = null,
     history: String? = null,
     photo: Boolean = false,
+    /** The screen it was started from: what to make when nothing else is clear ("habit", "goal", "checklist", "idea"). */
+    kind: String? = null,
 ): String {
     val source = when {
         photo -> "A csatolt képen (cetli, plakát, levél, képernyőkép) lévő teendőket, határidőket, időpontokat vedd fel. A képen"
@@ -290,7 +292,8 @@ fun audioPrompt(
         else -> "Ezt mondtam (gépi leirat: \"$heard\"). A leiratban lehet félrehallás – a listák, a kategóriák és a nevek alapján értsd. Ebben"
     }
     val before = history?.let { "\nElőzmény (erre válaszolok most, a kettőt együtt értsd):\n$it" }.orEmpty()
-    return context(categories, now, knowledge) + dataLists(data, categories) + before + voiceRules(source)
+    val screen = KIND_SCREENS[kind]?.let { (name, what) -> "\nA(z) $name képernyőről indítottam: ami nem egyértelműen más, az $what." }.orEmpty()
+    return context(categories, now, knowledge) + dataLists(data, categories) + before + screen + voiceRules(source)
 }
 
 private fun voiceRules(source: String) = """
@@ -329,6 +332,7 @@ private fun voiceRules(source: String) = """
     - "habit": új szokás („minden nap edzeni akarok”, „a futás legyen szokás, heti háromszor”): title, habit_frequency
       (daily / weekly = heti N-szer, times_per_week / days = adott napokon, days). Ha egy meglévő teendőből lesz szokás,
       target_id és target_title is (a teendőt törlöm).
+    - "goal": nagy, hosszabb távú cél („cél: lefutni a félmaratont tavaszig”): title, deadline_date a céldátum, ha van.
     - "habit_done": szokás ma megvolt („ma edzettem”) – target_id a szokás id-ja.
     - "checklist_delete": elem törlése a reggeli listáról – target_id a lista-elem id-ja.
     - "knowledge": ha azt kérem, hogy jegyezz meg / ments a tudásba valamit („jegyezd meg, hogy Bence a kollégám”): title a
@@ -378,6 +382,13 @@ private fun dataLists(data: VoiceData, categories: List<Category>): String {
             ?.let { "Reggeli lista (id | mit | mikor):\n$it" },
     ).joinToString("") { "\n$it" }
 }
+
+private val KIND_SCREENS = mapOf(
+    "habit" to ("Szokások" to "szokás (kind \"habit\")"),
+    "goal" to ("Célok" to "nagy cél (kind \"goal\")"),
+    "checklist" to ("Reggeli lista" to "reggeli lista elem (kind \"checklist\")"),
+    "idea" to ("Ötletek" to "ötlet (kind \"idea\")"),
+)
 
 /** What a WAV recording asked for. */
 fun callGeminiAudio(key: String, model: String, wav: ByteArray, prompt: String): VoiceAnswer {

@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.Goal
 import io.github.botondjani.todo.data.Step
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.startRepeat
@@ -35,7 +36,7 @@ val CHANGE_KINDS = setOf("edit", "done", "delete", "habit_done", "checklist_dele
 
 /** Applies what was said about existing data, settings and "Tudás", at once. Ids Gemini made up are skipped. */
 suspend fun applyChanges(app: App, answer: VoiceAnswer, data: VoiceData, categories: List<Category>, names: List<String>): List<Change> =
-    itemChanges(app, answer.items, data, categories, names) + habitChanges(app, answer.items, data, categories, names) +
+    itemChanges(app, answer.items, data, categories, names) + habitChanges(app, answer.items, data, categories, names) + goalChanges(app, answer.items, names) +
         settingChanges(app, answer.settings) + knowledgeChanges(app, answer.items)
 
 /** By id, checked against the title Gemini read off the list; by title alone when the id is missing or points elsewhere. */
@@ -46,6 +47,17 @@ fun <T> resolveTarget(ai: AiItem, candidates: List<T>, id: (T) -> Long, title: (
     fun score(t: T) = (stems(title(t)) intersect wanted).size.toDouble() / wanted.size
     if (byId != null && score(byId) > 0) return byId
     return candidates.maxByOrNull(::score)?.takeIf { score(it) >= 0.5 } ?: byId
+}
+
+/** A big goal ("cél: félmaraton tavaszig"). */
+private suspend fun goalChanges(app: App, said: List<AiItem>, names: List<String>): List<Change> {
+    val dao = app.db.dao()
+    return said.filter { it.kind == "goal" }.mapNotNull { ai ->
+        val title = ai.result.title?.let { tidyTitle(it, names) } ?: return@mapNotNull null
+        val goal = Goal(title = title, targetDate = ai.result.deadlineDate)
+        val id = dao.insertGoal(goal)
+        Change(title, "Új cél") { dao.delete(goal.copy(id = id)) }
+    }
 }
 
 /** A new habit, or a todo turned into one (the todo goes; undo brings it back). */

@@ -1,5 +1,8 @@
 package io.github.botondjani.todo.capture
 
+import java.time.LocalDate
+import io.github.botondjani.todo.data.Goal
+import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.KnowledgeDoc
 import io.github.botondjani.todo.data.Place
 import io.github.botondjani.todo.data.Category
@@ -76,29 +79,55 @@ object Voice {
      * Understands a recording with Gemini and saves the result: Saved, Failed, or Asking (it needs one more answer).
      * [history]: the earlier recording and the question, when this one answers it.
      */
-    suspend fun understand(app: App, key: String, wav: ByteArray, history: String? = null): CaptureState = process(app) { c ->
+    suspend fun understand(app: App, key: String, wav: ByteArray, history: String? = null, kind: String? = null): CaptureState = process(app, kind) { c ->
         // Hungarian names and words the speech model should listen for.
         val vocabulary = c.names + c.categories.map { it.name } + c.places.map { it.name } + c.docs.flatMap { knowledgeNames(it.text) }
         // First the speech model (more accurate), then the general model makes sense of the text.
         // Without the speech model (not available for the key): the general model hears the recording itself.
         val heard = runCatching { transcribe(key, wav, vocabulary) }.getOrNull()
         when {
-            heard == null -> callGeminiAudio(key, c.model, wav, audioPrompt(c.categories, c.now, c.knowledge, c.base, history = history))
+            heard == null -> callGeminiAudio(key, c.model, wav, audioPrompt(c.categories, c.now, c.knowledge, c.base, history = history, kind = kind))
             heard.isBlank() -> VoiceAnswer("", emptyList(), null)
             // Only the document passages that match what was said go along, never whole documents.
             else -> callGeminiVoiceText(
                 key, c.model,
-                audioPrompt(c.categories, c.now, c.knowledge, c.base.withPassages(relevantPassages(c.docs, history.orEmpty() + " " + heard)), heard, history),
+                audioPrompt(c.categories, c.now, c.knowledge, c.base.withPassages(relevantPassages(c.docs, history.orEmpty() + " " + heard)), heard, history, kind = kind),
             )
         }
     }
 
     /** A photo of a note, poster or letter: what's on it becomes todos, deadlines, appointments. */
-    suspend fun understandPhoto(app: App, key: String, jpeg: ByteArray): CaptureState = process(app) { c ->
-        callGeminiImage(key, c.model, jpeg, audioPrompt(c.categories, c.now, c.knowledge, c.base, photo = true))
+    suspend fun understandPhoto(app: App, key: String, jpeg: ByteArray, kind: String? = null): CaptureState = process(app, kind) { c ->
+        callGeminiImage(key, c.model, jpeg, audioPrompt(c.categories, c.now, c.knowledge, c.base, photo = true, kind = kind))
     }
 
-    private suspend fun process(app: App, ask: (Request) -> VoiceAnswer): CaptureState {
+    /**
+     * What the offline rules made of it, saved as what the screen asks for ([kind]): a habit on Szokások,
+     * a goal on Célok, a morning item on the Reggeli lista, an idea on Ötletek; otherwise a todo ([armed] adds its reminder).
+     */
+    suspend fun saveParsed(app: App, parsed: Parsed, kind: String?, armed: (Item) -> Item): CaptureState.Saved {
+        val dao = app.db.dao()
+        return when {
+            kind == "habit" -> {
+                val habit = Habit(title = parsed.title, categoryId = parsed.categoryId)
+                val id = dao.insert(habit)
+                save(app, emptyList(), changes = listOf(Change(habit.title, "Új szokás") { dao.delete(habit.copy(id = id)) }))
+            }
+            kind == "goal" -> {
+                val goal = Goal(title = parsed.title, targetDate = parsed.date)
+                val id = dao.insertGoal(goal)
+                save(app, emptyList(), changes = listOf(Change(goal.title, "Új cél") { dao.delete(goal.copy(id = id)) }))
+            }
+            kind == "checklist" || parsed.morningList -> save(
+                app, emptyList(),
+                listOf(ChecklistItem(title = parsed.title, daily = parsed.morningList, date = if (parsed.morningList) null else parsed.date ?: LocalDate.now().plusDays(1))),
+            )
+            kind == "idea" -> save(app, listOf(parsed.toItem().copy(type = ItemType.IDEA, deadlineDate = null, deadlineTime = null, scheduledAt = null)))
+            else -> save(app, listOf(armed(parsed.toItem())))
+        }
+    }
+
+    private suspend fun process(app: App, kind: String?, ask: (Request) -> VoiceAnswer): CaptureState {
         val dao = app.db.dao()
         val knowledge = app.settings.knowledge.first()
         val docs = dao.docs().first()
@@ -160,13 +189,7 @@ object Voice {
                 save(app, todos, checks, changes, answer.reply, newOnes.map { it.steps })
             said.any { it.kind in CHANGE_KINDS } -> CaptureState.Failed("Nem találtam meg, melyikről van szó. Mondd a címét is.")
             answer.transcript.isBlank() -> CaptureState.Failed("Nem hallottam semmit. Beszélj közelebb a telefonhoz, vagy nyomd a „Kész”-t, ha végeztél.")
-            else -> parse(answer.transcript, categories, now, c.places, names).let { parsed ->
-                if (parsed.morningList) {
-                    save(app, emptyList(), listOf(ChecklistItem(title = parsed.title, daily = true)))
-                } else {
-                    save(app, listOf(withReminder(parsed.toItem().copy(rawText = answer.transcript))))
-                }
-            }
+            else -> saveParsed(app, parse(answer.transcript, categories, now, c.places, names), kind) { withReminder(it.copy(rawText = answer.transcript)) }
         }
     }
 

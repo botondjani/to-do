@@ -77,7 +77,7 @@ fun CategoryList(categories: List<Category>, onClick: (Category) -> Unit) {
         EmptyState("Még nincs kategória. Csinálj egyet.")
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 250.dp)) {
         items(categories, key = { it.id }) { category ->
             ListItem(
                 onClick = { onClick(category) },

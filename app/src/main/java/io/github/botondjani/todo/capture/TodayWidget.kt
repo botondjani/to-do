@@ -128,16 +128,55 @@ private fun meta(item: Item, data: WidgetData): String = listOfNotNull(
 ).joinToString(" · ")
 
 @Composable
-private fun Tick(done: Boolean, label: String, onTick: androidx.glance.action.Action, tint: ColorProvider = GlanceTheme.colors.outline) {
-    // 48 dp to tap, 30 dp to see; always at the right end of the row.
-    Box(GlanceModifier.size(48.dp).clickable(onTick), contentAlignment = Alignment.Center) {
+private fun Tick(done: Boolean, label: String, onTick: androidx.glance.action.Action, tint: ColorProvider = GlanceTheme.colors.outline, box: Int = 48, ring: Int = 30) {
+    // [box] dp to tap, [ring] dp to see; always at the right end.
+    Box(GlanceModifier.size(box.dp).clickable(onTick), contentAlignment = Alignment.Center) {
         Image(
             ImageProvider(if (done) R.drawable.ic_check_circle else R.drawable.ic_ring),
             contentDescription = label,
             colorFilter = ColorFilter.tint(if (done) GlanceTheme.colors.primaryContainer else tint),
-            modifier = GlanceModifier.size(30.dp),
+            modifier = GlanceModifier.size(ring.dp),
         )
     }
+}
+
+/** One compact tile in the two-column list: colour bar, title, tick. Half the widget wide. */
+@Composable
+private fun Cell(modifier: GlanceModifier, title: String, color: ColorProvider?, done: Boolean, label: String, action: androidx.glance.action.Action, open: androidx.glance.action.Action? = null) {
+    Row(
+        modifier.cornerRadius(10.dp).background(GlanceTheme.colors.surfaceVariant).padding(start = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(GlanceModifier.width(3.dp).height(22.dp).cornerRadius(2.dp).background(color ?: GlanceTheme.colors.surfaceVariant)) {}
+        Spacer(GlanceModifier.width(6.dp))
+        Text(
+            title,
+            maxLines = 2,
+            modifier = GlanceModifier.defaultWeight().let { m -> open?.let { m.clickable(it) } ?: m },
+            style = TextStyle(
+                fontSize = 13.sp,
+                color = if (done) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface,
+                textDecoration = if (done) TextDecoration.LineThrough else null,
+            ),
+        )
+        Tick(done, label, action, box = 40, ring = 24)
+    }
+}
+
+/** Two cells side by side, so a short title doesn't take the whole width. */
+@Composable
+private fun <T> PairRow(pair: List<T>, cell: @Composable (GlanceModifier, T) -> Unit) {
+    Row(GlanceModifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        cell(GlanceModifier.defaultWeight(), pair[0])
+        Spacer(GlanceModifier.width(4.dp))
+        if (pair.size > 1) cell(GlanceModifier.defaultWeight(), pair[1]) else Box(GlanceModifier.defaultWeight()) {}
+    }
+}
+
+/** [cells] two by two (inside a block: a widget container holds at most 10 children, so only short lists). */
+@Composable
+private fun <T> Pairs(cells: List<T>, cell: @Composable (GlanceModifier, T) -> Unit) {
+    Column(GlanceModifier.fillMaxWidth()) { cells.chunked(2).take(10).forEach { PairRow(it, cell) } }
 }
 
 @Composable
@@ -160,6 +199,7 @@ private fun ColorBar(category: Category?) {
 }
 
 private fun captureIntent(context: Context) = Intent(context, CaptureActivity::class.java)
+private fun photoIntent(context: Context) = Intent(context, CaptureActivity::class.java).putExtra(CaptureActivity.EXTRA_PHOTO, true)
 private fun newIntent(context: Context) = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_NEW, true)
 
 /** Large "Ma": morning checklist, every todo for today (colour by category), today's habits, all tickable. */
@@ -171,37 +211,32 @@ class TodayWidget : GlanceAppWidget() {
 
     @Composable
     private fun Content(context: Context, data: WidgetData) {
-        Column(GlanceModifier.fillMaxSize().cornerRadius(20.dp).background(GlanceTheme.colors.surface).padding(12.dp)) {
+        fun catColor(id: Long?) = id?.let { data.categories[it] }?.let { ColorProvider(Color(it.color)) }
+        Column(GlanceModifier.fillMaxSize().cornerRadius(20.dp).background(GlanceTheme.colors.surface).padding(10.dp)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(GlanceModifier.defaultWeight().clickable(actionStartActivity(Intent(context, MainActivity::class.java)))) {
                     Text(
                         if (data.todos.isEmpty()) "Ma" else "Ma · ${data.todos.size}",
-                        style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurface),
+                        style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurface),
                     )
-                    Text(data.now.format(dateFormat), style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant))
+                    Text(data.now.format(dateFormat), maxLines = 1, style = TextStyle(fontSize = 11.sp, color = GlanceTheme.colors.onSurfaceVariant))
                 }
-                RoundButton(R.drawable.ic_mic, "Hangrögzítés", captureIntent(context))
-                Spacer(GlanceModifier.width(8.dp))
-                RoundButton(R.drawable.ic_add, "Új teendő", newIntent(context))
+                // The app's three ways to add, in the same order.
+                RoundButton(R.drawable.ic_photo, "Fotóból", photoIntent(context), size = 40)
+                Spacer(GlanceModifier.width(6.dp))
+                RoundButton(R.drawable.ic_mic, "Hangrögzítés", captureIntent(context), size = 40)
+                Spacer(GlanceModifier.width(6.dp))
+                RoundButton(R.drawable.ic_add, "Új teendő", newIntent(context), size = 40)
             }
-            Spacer(GlanceModifier.height(8.dp))
+            Spacer(GlanceModifier.height(6.dp))
             LazyColumn(GlanceModifier.defaultWeight()) {
                 if (data.checklist.isNotEmpty()) {
                     item {
-                        Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                            Column(GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(GlanceTheme.colors.primaryContainer).padding(10.dp)) {
-                                Text("Ne hagyd otthon!", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onPrimaryContainer))
-                                data.checklist.forEach { (item, done) ->
-                                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            item.title, maxLines = 1, modifier = GlanceModifier.defaultWeight(),
-                                            style = TextStyle(
-                                                fontSize = 14.sp, color = GlanceTheme.colors.onPrimaryContainer,
-                                                textDecoration = if (done) TextDecoration.LineThrough else null,
-                                            ),
-                                        )
-                                        Tick(done, if (done) "Visszavétel: ${item.title}" else "Megvan: ${item.title}", actionRunCallback<ChecklistAction>(actionParametersOf(ItemKey to item.id)), GlanceTheme.colors.onPrimaryContainer)
-                                    }
+                        Column(GlanceModifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                            Column(GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(GlanceTheme.colors.primaryContainer).padding(6.dp)) {
+                                Text("Ne hagyd otthon!", modifier = GlanceModifier.padding(start = 4.dp, bottom = 4.dp), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onPrimaryContainer))
+                                Pairs(data.checklist) { m, (item, done) ->
+                                    Cell(m, item.title, null, done, if (done) "Visszavétel: ${item.title}" else "Megvan: ${item.title}", actionRunCallback<ChecklistAction>(actionParametersOf(ItemKey to item.id)))
                                 }
                             }
                         }
@@ -209,57 +244,44 @@ class TodayWidget : GlanceAppWidget() {
                 }
                 if (data.tomorrowChecklist.isNotEmpty()) {
                     item {
-                        Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                            Column(GlanceModifier.fillMaxWidth().cornerRadius(12.dp).background(GlanceTheme.colors.surfaceVariant).padding(10.dp)) {
-                                Text("Holnap reggel ne felejtsd", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
-                                data.tomorrowChecklist.forEach { item ->
-                                    Text("• ${item.title}", maxLines = 1, modifier = GlanceModifier.padding(top = 4.dp), style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurfaceVariant))
-                                }
-                            }
-                        }
+                        Text(
+                            "Holnap reggel: ${data.tomorrowChecklist.joinToString(", ") { it.title }}",
+                            maxLines = 2,
+                            modifier = GlanceModifier.padding(start = 4.dp, bottom = 4.dp),
+                            style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant),
+                        )
                     }
                 }
                 if (data.todos.isEmpty() && data.habits.isEmpty() && data.checklist.isEmpty() && data.done.isEmpty() && data.tomorrowChecklist.isEmpty()) {
-                    item { Text("Nincs mára teendő. Élvezd.", style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurfaceVariant)) }
+                    item { Text("Nincs mára teendő. Élvezd.", style = TextStyle(fontSize = 13.sp, color = GlanceTheme.colors.onSurfaceVariant)) }
                 }
-                items(data.todos, itemId = { it.id }) { item ->
-                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        ColorBar(item.categoryId?.let { data.categories[it] })
-                        Spacer(GlanceModifier.width(8.dp))
-                        Column(GlanceModifier.defaultWeight().clickable(actionStartActivity(Reminders.openItemIntent(context, item.id)))) {
-                            Text(item.title, maxLines = 2, style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurface))
-                            val meta = meta(item, data)
-                            if (meta.isNotEmpty()) Text(meta, maxLines = 1, style = TextStyle(fontSize = 11.sp, color = GlanceTheme.colors.onSurfaceVariant))
-                        }
-                        Tick(false, "Kész: ${item.title}", actionRunCallback<DoneAction>(actionParametersOf(ItemKey to item.id)))
+                // One list row per pair: any number of todos.
+                items(data.todos.chunked(2), itemId = { it.first().id }) { pair ->
+                    PairRow(pair) { m, item ->
+                        Cell(
+                            m, item.title, catColor(item.categoryId), false, "Kész: ${item.title}",
+                            actionRunCallback<DoneAction>(actionParametersOf(ItemKey to item.id)),
+                            open = actionStartActivity(Reminders.openItemIntent(context, item.id)),
+                        )
                     }
                 }
                 if (data.habits.isNotEmpty()) {
                     item {
-                        Text("Szokások", modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
-                    }
-                    items(data.habits, itemId = { -it.first.id - 1_000_000 }) { (habit, done) ->
-                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            ColorBar(habit.categoryId?.let { data.categories[it] })
-                            Spacer(GlanceModifier.width(8.dp))
-                            Text(habit.title, maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurface))
-                            Tick(done, "Szokás: ${habit.title}", actionRunCallback<HabitAction>(actionParametersOf(ItemKey to habit.id)))
+                        Column(GlanceModifier.fillMaxWidth()) {
+                            Text("Szokások", modifier = GlanceModifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp), style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
+                            Pairs(data.habits) { m, (habit, done) ->
+                                Cell(m, habit.title, catColor(habit.categoryId), done, "Szokás: ${habit.title}", actionRunCallback<HabitAction>(actionParametersOf(ItemKey to habit.id)))
+                            }
                         }
                     }
                 }
                 if (data.done.isNotEmpty()) {
                     item {
-                        Text("Ma kész (${data.done.size})", modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
+                        Text("Ma kész · ${data.done.size}", modifier = GlanceModifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp), style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurfaceVariant))
                     }
-                    items(data.done, itemId = { -it.id }) { item ->
-                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            ColorBar(item.categoryId?.let { data.categories[it] })
-                            Spacer(GlanceModifier.width(8.dp))
-                            Text(
-                                item.title, maxLines = 1, modifier = GlanceModifier.defaultWeight(),
-                                style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurfaceVariant, textDecoration = TextDecoration.LineThrough),
-                            )
-                            Tick(true, "Visszanyitás: ${item.title}", actionRunCallback<ReopenAction>(actionParametersOf(ItemKey to item.id)))
+                    items(data.done.chunked(2), itemId = { -it.first().id }) { pair ->
+                        PairRow(pair) { m, item ->
+                            Cell(m, item.title, catColor(item.categoryId), true, "Visszanyitás: ${item.title}", actionRunCallback<ReopenAction>(actionParametersOf(ItemKey to item.id)))
                         }
                     }
                 }

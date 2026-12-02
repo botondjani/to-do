@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.animation.core.LinearEasing
@@ -102,7 +103,7 @@ fun ChecklistScreen(now: LocalDateTime, onMessage: (String) -> Unit) {
     var title by remember { mutableStateOf("") }
     var daily by remember { mutableStateOf(false) }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 250.dp)) {
         item {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Text(
@@ -184,4 +185,31 @@ fun TomorrowChecklist(items: List<ChecklistItem>, onOpen: () -> Unit) {
         }
         TextButton(onClick = onOpen) { Text("Lista") }
     }
+}
+
+/** "+" on the Reggeli lista: one item for the morning being prepared, or every morning. */
+@Composable
+fun ChecklistAddDialog(date: LocalDate, today: LocalDate, onAdd: (ChecklistItem) -> Unit, onDismiss: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var daily by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ne hagyd otthon") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Pl. kulcs, edzőcucc") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!daily, onClick = { daily = false }, label = { Text("Csak ${if (date == today) "ma" else "holnap"}") })
+                    FilterChip(daily, onClick = { daily = true }, label = { Text("Minden nap") })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onAdd(ChecklistItem(title = title.trim(), daily = daily, date = date.takeIf { !daily }))
+                onDismiss()
+            }, enabled = title.isNotBlank()) { Text("Hozzáadás") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Mégse") } },
+    )
 }

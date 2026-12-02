@@ -79,7 +79,7 @@ fun GoalList(
         when {
             goals == null -> Unit
             goals.isEmpty() -> EmptyState("Még nincs nagy cél. Mi lenne az első?")
-            else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
+            else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 250.dp)) {
                 items(goals, key = { it.id }) { goal ->
                     val ms = milestones.filter { it.goalId == goal.id }
                     val its = items.filter { it.goalId == goal.id }
@@ -105,7 +105,6 @@ fun GoalList(
                 }
             }
         }
-        AppFab(onNew, rememberVectorPainter(Icons.Default.Add), "Új cél", Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
 }
 
@@ -141,7 +140,7 @@ fun GoalDetail(
             modifier = Modifier.padding(start = 16.dp),
         )
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 250.dp)) {
         item {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,7 +222,7 @@ fun TrophyWall(achievements: List<Achievement>?) {
         EmptyState("Még üres. Ide kerülnek a teljesített nagy célok és a rekordjaid.")
         return
     }
-    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 250.dp)) {
         items(achievements, key = { it.id }) { a ->
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
                 Text(a.title, style = MaterialTheme.typography.titleLarge)

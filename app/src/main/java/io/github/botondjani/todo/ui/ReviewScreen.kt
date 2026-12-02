@@ -96,7 +96,7 @@ fun ReviewScreen(
     var writing by remember { mutableStateOf(false) }
     val inbox = all.filter { it.type == ItemType.TODO && it.status == ItemStatus.OPEN && it.categoryId == null }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 250.dp)) {
         item {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Text(weekLabel(weekStart), color = MaterialTheme.colorScheme.onSurfaceVariant)

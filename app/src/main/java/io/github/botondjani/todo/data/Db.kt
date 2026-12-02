@@ -139,6 +139,9 @@ interface AppDao {
     @Upsert
     suspend fun upsert(goal: Goal)
 
+    @Insert
+    suspend fun insertGoal(goal: Goal): Long
+
     @Upsert
     suspend fun upsert(milestone: Milestone)
 

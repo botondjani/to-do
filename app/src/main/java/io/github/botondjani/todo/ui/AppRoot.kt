@@ -1,6 +1,6 @@
 package io.github.botondjani.todo.ui
 
-import androidx.compose.material3.SmallFloatingActionButton
+import io.github.botondjani.todo.data.checklistEditDate
 import io.github.botondjani.todo.data.checklistMorning
 import io.github.botondjani.todo.data.reopen
 import io.github.botondjani.todo.data.complete
@@ -166,6 +166,7 @@ fun AppRoot(
     var openGoalId by rememberSaveable { mutableStateOf<Long?>(null) }
     val openGoal = goals?.firstOrNull { it.id == openGoalId }.takeIf { screen == Screen.GOALS }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
+    var addingChecklist by remember { mutableStateOf(false) }
     var editingMilestone by remember { mutableStateOf<Milestone?>(null) }
     var sharing by remember { mutableStateOf<Triple<String, String, List<ShareLine>>?>(null) }
     val reviews by remember { dao.reviews() }.collectAsStateWithLifecycle(emptyList())
@@ -253,6 +254,7 @@ fun AppRoot(
         Screen.TODAY -> Item(deadlineDate = now.toLocalDate())
         Screen.ALL -> Item(categoryId = filter)
         Screen.IDEAS -> Item(type = ItemType.IDEA)
+        Screen.GOALS -> Item(goalId = openGoal?.id)
         else -> Item()
     }
 
@@ -394,19 +396,35 @@ fun AppRoot(
                 }
             },
             floatingActionButton = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (screen == Screen.CATEGORIES) {
-                        AppFab({ editingCategory = Category(name = "", color = categoryColors.first()) }, rememberVectorPainter(Icons.Default.Add), "Új kategória")
-                    } else if (screen == Screen.HABITS) {
-                        AppFab({ editingHabit = Habit() }, rememberVectorPainter(Icons.Default.Add), "Új szokás")
-                    } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES, Screen.REVIEW, Screen.CHECKLIST)) {
-                        // Typing in the corner, voice above it (same size as every other add button), photo smaller on top.
-                        SmallFloatingActionButton(
-                            onClick = { context.startActivity(Intent(context, CaptureActivity::class.java).putExtra(CaptureActivity.EXTRA_PHOTO, true)) },
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ) { Icon(painterResource(R.drawable.ic_photo), contentDescription = "Fotóból teendő") }
-                        AppFab({ context.startActivity(Intent(context, CaptureActivity::class.java)) }, painterResource(R.drawable.ic_mic), "Hangrögzítés")
-                        AppFab({ editing = newItem() }, rememberVectorPainter(Icons.Default.Add), "Új elem")
+                // The same three on every screen (but Settings): photo, voice, typing. What they add follows the screen:
+                // a habit on Szokások, a goal on Célok, a morning item on the Reggeli lista, a todo elsewhere.
+                if (screen != Screen.SETTINGS) {
+                    val kind = when (screen) {
+                        Screen.HABITS -> "habit"
+                        Screen.GOALS -> if (openGoal == null) "goal" else null
+                        Screen.CHECKLIST -> "checklist"
+                        Screen.IDEAS -> "idea"
+                        else -> null
+                    }
+                    fun capture(photo: Boolean) = context.startActivity(
+                        Intent(context, CaptureActivity::class.java).putExtra(CaptureActivity.EXTRA_PHOTO, photo).putExtra(CaptureActivity.EXTRA_KIND, kind),
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        AppFab({ capture(photo = true) }, painterResource(R.drawable.ic_photo), "Fotóból")
+                        AppFab({ capture(photo = false) }, painterResource(R.drawable.ic_mic), "Hangrögzítés")
+                        AppFab(
+                            {
+                                when {
+                                    screen == Screen.CATEGORIES -> editingCategory = Category(name = "", color = categoryColors.first())
+                                    screen == Screen.HABITS -> editingHabit = Habit()
+                                    screen == Screen.GOALS && openGoal == null -> editingGoal = Goal()
+                                    screen == Screen.CHECKLIST -> addingChecklist = true
+                                    else -> editing = newItem()
+                                }
+                            },
+                            rememberVectorPainter(Icons.Default.Add),
+                            "Új elem",
+                        )
                     }
                 }
             },
@@ -603,6 +621,15 @@ fun AppRoot(
     }
 
     sharing?.let { (title, subtitle, lines) -> SharePreview(title, subtitle, lines) { sharing = null } }
+    }
+
+    if (addingChecklist) {
+        ChecklistAddDialog(
+            date = notifySettings?.let { checklistEditDate(now, it.checklistTime) } ?: now.toLocalDate().plusDays(1),
+            today = now.toLocalDate(),
+            onAdd = { write { insertChecklist(it) } },
+            onDismiss = { addingChecklist = false },
+        )
     }
 
     editingGoal?.let { goal ->
