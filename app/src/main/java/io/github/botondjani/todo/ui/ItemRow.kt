@@ -92,7 +92,7 @@ fun ItemList(
         return
     }
     val byId = categories.associateBy { it.id }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 170.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 240.dp)) {
         items(items, key = { it.id }) { item ->
             ItemRow(
                 item = item,

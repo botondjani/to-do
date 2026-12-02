@@ -82,7 +82,7 @@ fun TodayScreen(
     val shown = if (today.isEmpty()) tomorrow.map { it.id }.toSet() else emptySet()
     val rest = others.filter { it.id !in shown }
     val todayAll = today + unsorted
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 170.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 240.dp)) {
         if (checklist.isNotEmpty()) {
             item(key = "checklist") { ChecklistCard(checklist, onChecklistTick) }
         }

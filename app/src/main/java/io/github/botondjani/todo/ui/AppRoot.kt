@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import androidx.compose.material3.SmallFloatingActionButton
 import io.github.botondjani.todo.data.checklistMorning
 import io.github.botondjani.todo.data.reopen
 import io.github.botondjani.todo.data.complete
@@ -368,11 +369,6 @@ fun AppRoot(
                                 )
                                 else -> null
                             }
-                            if (screen == Screen.TODAY || screen == Screen.ALL) {
-                                IconButton(onClick = { context.startActivity(Intent(context, CaptureActivity::class.java).putExtra(CaptureActivity.EXTRA_PHOTO, true)) }) {
-                                    Icon(painterResource(R.drawable.ic_photo), contentDescription = "Fotóból teendő")
-                                }
-                            }
                             if (shareable != null) {
                                 IconButton(onClick = { sharing = shareable }) { Icon(Icons.Default.Share, contentDescription = "Megosztás képként") }
                             }
@@ -404,7 +400,11 @@ fun AppRoot(
                     } else if (screen == Screen.HABITS) {
                         AppFab({ editingHabit = Habit() }, rememberVectorPainter(Icons.Default.Add), "Új szokás")
                     } else if (screen !in setOf(Screen.SETTINGS, Screen.GOALS, Screen.TROPHIES, Screen.REVIEW, Screen.CHECKLIST)) {
-                        // Typing in the corner, voice above it; same size as every other add button.
+                        // Typing in the corner, voice above it (same size as every other add button), photo smaller on top.
+                        SmallFloatingActionButton(
+                            onClick = { context.startActivity(Intent(context, CaptureActivity::class.java).putExtra(CaptureActivity.EXTRA_PHOTO, true)) },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ) { Icon(painterResource(R.drawable.ic_photo), contentDescription = "Fotóból teendő") }
                         AppFab({ context.startActivity(Intent(context, CaptureActivity::class.java)) }, painterResource(R.drawable.ic_mic), "Hangrögzítés")
                         AppFab({ editing = newItem() }, rememberVectorPainter(Icons.Default.Add), "Új elem")
                     }
