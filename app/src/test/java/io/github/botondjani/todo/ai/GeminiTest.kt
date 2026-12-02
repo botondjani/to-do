@@ -242,6 +242,8 @@ class GeminiTest {
         assertEquals(true, applyResult(Item(title = "Pénz", rawText = "…"), r, categories).quick)
         assertEquals(true, applyResult(Item(title = "Pénz", quick = true), r.copy(quick = false), categories).quick) // by hand wins
         assertEquals(false, applyEdit(Item(title = "Pénz", quick = true), r.copy(quick = false), categories).quick) // "ez nem gyors"
+        // Gemini didn't say: the verbs decide ("megkérdezni" is a few minutes).
+        assertEquals(true, applyResult(Item(title = "x", rawText = "…"), r.copy(title = "Mama megkérdezése a nyárról", quick = null), categories).quick)
     }
 
     @Test fun knowledgeGoesIntoThePrompt() {

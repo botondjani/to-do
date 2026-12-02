@@ -1,5 +1,6 @@
 package io.github.botondjani.todo
 
+import io.github.botondjani.todo.data.looksQuick
 import android.app.Application
 import androidx.room.Room
 import io.github.botondjani.todo.ai.AiWorker
@@ -33,6 +34,13 @@ class App : Application() {
         ChecklistNotifier.createChannel(this)
         io.github.botondjani.todo.capture.Voice.createChannel(this)
         io.github.botondjani.todo.capture.LockMic.createChannel(this)
+        // Once: the open todos from before "Gyors" get it too when they sound like a few minutes.
+        scope.launch {
+            if (!settings.quickChecked()) {
+                db.dao().openTodosNow().filter { !it.quick && looksQuick(it.title, it.durationMinutes) }.forEach { db.dao().upsert(it.copy(quick = true)) }
+                settings.setQuickChecked()
+            }
+        }
         // The lock-screen mic follows its setting (also after a reboot: the process starts again).
         scope.launch { settings.lockMic.collect { on -> withContext(Dispatchers.Main) { io.github.botondjani.todo.capture.LockMic.update(this@App, on) } } }
         // Any change to todos or notification settings re-arms the alarm.

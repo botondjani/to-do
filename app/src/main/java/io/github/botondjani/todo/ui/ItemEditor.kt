@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.looksQuick
 import io.github.botondjani.todo.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.filled.PlayArrow
@@ -270,8 +271,10 @@ fun ItemEditor(
                         } else {
                             trimmed
                         }
-                        // New items without a category go to Gemini for sorting (stay in the inbox if unclear).
-                        val sorted = if (initial.id == 0L && clean.categoryId == null) clean.copy(aiPending = true) else clean
+                        // New items without a category go to Gemini for sorting (stay in the inbox if unclear);
+                        // a new one that sounds like a few minutes gets "Gyors" right away.
+                        val labelled = if (initial.id == 0L && !clean.quick) clean.copy(quick = looksQuick(clean.title, clean.durationMinutes)) else clean
+                        val sorted = if (initial.id == 0L && labelled.categoryId == null) labelled.copy(aiPending = true) else labelled
                         val zone = ZoneId.systemDefault()
                         val repeatChanged = sorted.repeatDays != initial.repeatDays || sorted.repeatTime != initial.repeatTime
                         onSave(

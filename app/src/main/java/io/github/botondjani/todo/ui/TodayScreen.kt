@@ -57,8 +57,6 @@ fun TodayScreen(
     tomorrow: List<Item>,
     /** Every other open todo, so nothing written down is out of sight. */
     others: List<Item>,
-    /** "Mit csináljak most?": one todo for right now. */
-    onWhatNow: () -> Unit = {},
     /** Open quick todos, and the list of them. */
     quickCount: Int = 0,
     onQuick: () -> Unit = {},
@@ -112,17 +110,15 @@ fun TodayScreen(
         if (todayAll.isNotEmpty() || doneToday.isNotEmpty()) {
             item(key = "progress") { DayProgress(open = todayAll.size, done = doneToday.size) }
         }
-        // Two shortcuts: one thing for right now, or the quick ones for a spare few minutes.
-        item(key = "shortcuts") {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = onWhatNow, label = { Text("Mit csináljak most?") })
-                if (quickCount > 0) {
-                    AssistChip(
-                        onClick = onQuick,
-                        label = { Text("Gyors teendők · $quickCount") },
-                        leadingIcon = { Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape)) },
-                    )
-                }
+        // The quick ones, for a spare few minutes.
+        if (quickCount > 0) {
+            item(key = "quick") {
+                AssistChip(
+                    onClick = onQuick,
+                    label = { Text("Gyors teendők · $quickCount") },
+                    leadingIcon = { Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape)) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
         }
         if (todayAll.isEmpty()) {

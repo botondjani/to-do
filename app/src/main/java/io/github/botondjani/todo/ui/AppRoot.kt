@@ -6,8 +6,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
-import io.github.botondjani.todo.data.whatNow
-import io.github.botondjani.todo.data.NowPick
 import io.github.botondjani.todo.data.upcomingChecklist
 import io.github.botondjani.todo.data.checklistEditDate
 import io.github.botondjani.todo.data.checklistMorning
@@ -184,9 +182,6 @@ fun AppRoot(
     var addingChecklist by remember { mutableStateOf(false) }
     /** The todo in focus mode (full screen). */
     var focusingId by remember { mutableStateOf<Long?>(null) }
-    /** "Mit csináljak most?": the suggestion shown, and the ones passed over. */
-    var nowPick by remember { mutableStateOf<NowPick?>(null) }
-    var nowSkipped by remember { mutableStateOf(emptySet<Long>()) }
     var editingMilestone by remember { mutableStateOf<Milestone?>(null) }
     var sharing by remember { mutableStateOf<Triple<String, String, List<ShareLine>>?>(null) }
     val reviews by remember { dao.reviews() }.collectAsStateWithLifecycle(emptyList())
@@ -492,11 +487,6 @@ fun AppRoot(
                         onDelete = ::delete,
                         quickCount = todos.orEmpty().count { it.quick },
                         onQuick = { screen = Screen.QUICK },
-                        onWhatNow = {
-                            nowSkipped = emptySet()
-                            nowPick = whatNow(todos.orEmpty(), now)
-                            if (nowPick == null) message("Nincs nyitott teendő. Pihenj.")
-                        },
                         others = sorted.orEmpty().filter { !isForToday(it, now) },
                         tomorrow = now.toLocalDate().plusDays(1).let { day ->
                             // Ordered as it will stand tomorrow morning: what's urgent then comes first.
@@ -690,31 +680,6 @@ fun AppRoot(
     }
 
     sharing?.let { (title, subtitle, lines) -> SharePreview(title, subtitle, lines) { sharing = null } }
-    }
-
-    nowPick?.let { pick ->
-        AlertDialog(
-            onDismissRequest = { nowPick = null },
-            title = { Text("Most ezt:") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(pick.item.title, style = MaterialTheme.typography.titleLarge)
-                    Text(pick.reason, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    nowPick = null
-                    focusingId = pick.item.id
-                }) { Text("Kezdjük (fókusz)") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    nowSkipped = nowSkipped + pick.item.id
-                    nowPick = whatNow(todos.orEmpty(), now, nowSkipped) ?: run { message("Nincs több ötletem."); null }
-                }) { Text("Másikat") }
-            },
-        )
     }
 
     focusingId?.let { id -> todos?.firstOrNull { it.id == id } }?.let { item ->

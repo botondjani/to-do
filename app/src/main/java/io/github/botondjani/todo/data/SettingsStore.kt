@@ -39,6 +39,7 @@ private object Keys {
     val knowledge = stringPreferencesKey("knowledge")
     val lockMic = booleanPreferencesKey("lock_mic")
     val speak = booleanPreferencesKey("speak_answers")
+    val quickChecked = booleanPreferencesKey("quick_checked")
     val geminiKey = stringPreferencesKey("gemini_key") // encrypted, see Secret
     val geminiModel = stringPreferencesKey("gemini_model")
     fun on(name: String) = booleanPreferencesKey("${name}_on")
@@ -69,6 +70,13 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setKnowledge(text: String) {
         context.dataStore.edit { it[Keys.knowledge] = text.trim() }
+    }
+
+    /** The open todos from before "Gyors" existed were looked at once. */
+    suspend fun quickChecked(): Boolean = context.dataStore.data.first()[Keys.quickChecked] ?: false
+
+    suspend fun setQuickChecked() {
+        context.dataStore.edit { it[Keys.quickChecked] = true }
     }
 
     /** Answers and questions of the voice assistant read out loud. */

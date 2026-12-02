@@ -7,6 +7,7 @@ import io.github.botondjani.todo.data.Habit
 import io.github.botondjani.todo.data.Item
 import io.github.botondjani.todo.data.ItemType
 import io.github.botondjani.todo.data.Passage
+import io.github.botondjani.todo.data.looksQuick
 import io.github.botondjani.todo.data.Step
 import io.github.botondjani.todo.data.checklistFor
 import io.github.botondjani.todo.data.displayedPriority
@@ -77,9 +78,11 @@ private val fieldRules = """
     - scheduled_at: konkrét időpont, ha óra szerepel „-ig” nélkül („5-kor”).
     - Napszak: ha nem mondok „reggel”-t / „hajnal”-t / „délelőtt”-öt, az 1–7 óra délután/este („holnap 6” = 18:00, soha nem
       hajnal 6). 8–11 között a teendőből döntsd el (munka, iskola, orvos inkább délelőtt; vacsora, buli, mozi, hívás este inkább este).
-    - quick: true, ha pár perc alatt, előkészület nélkül elvégezhető (pl. pénzt kivenni a perselyből, egy üzenetet
-      elküldeni, egy időpontot lefoglalni telefonon); true akkor is, ha azt mondom, hogy gyors; false, ha azt mondom, nem
-      gyors, vagy egyértelműen hosszabb. Ha nem tudod eldönteni, null.
+    - quick: MINDEN teendőnél döntsd el: true, ha pár perc alatt, előkészület nélkül megvan. Gyors például: valakit
+      megkérdezni valamiről („este megkérdezni a mamát, hova mennek nyáron”), felhívni valakit egy dologért, üzenetet,
+      e-mailt küldeni, időpontot foglalni, utalni, befizetni, pénzt kivenni a perselyből, kidobni valamit, egy linket
+      elküldeni. Nem gyors: takarítás, nagybevásárlás, prezentáció vagy óraterv elkészítése, edzés, utazás, bármi
+      órás. Ha azt mondom, gyors → true; ha azt mondom, nem gyors → false. Módosításnál csak akkor add meg, ha erről beszélek.
     Ami nem derül ki, legyen null. Ne találj ki semmit.
 """.trimIndent()
 
@@ -141,8 +144,9 @@ private fun parseResult(json: JSONObject): AiResult {
  * (if it names an existing one) and, for spoken items, what the offline rules left empty.
  */
 fun applyResult(item: Item, result: AiResult, categories: List<Category>): Item {
-    // Gemini may say it's quick; it never takes away a "Gyors" set by hand.
-    var out = item.copy(aiPending = false, quick = item.quick || result.quick == true)
+    // Gemini may say it's quick (or, if it doesn't say, the verbs may); it never takes away a "Gyors" set by hand.
+    val quick = result.quick ?: looksQuick(result.title ?: item.title, item.durationMinutes)
+    var out = item.copy(aiPending = false, quick = item.quick || quick)
     if (out.categoryId == null) {
         categories.firstOrNull { it.name.equals(result.category, ignoreCase = true) }?.let { out = out.copy(categoryId = it.id) }
     }

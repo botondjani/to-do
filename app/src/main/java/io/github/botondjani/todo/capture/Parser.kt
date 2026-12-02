@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.capture
 
+import io.github.botondjani.todo.data.looksQuick
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.EVERY_DAY
 import io.github.botondjani.todo.data.WEEKDAYS
@@ -46,6 +47,7 @@ data class Parsed(
             scheduledAt = if (appointment) date.atTime(time) else null,
             placeId = placeId.takeIf { todo },
             note = note,
+            quick = todo && looksQuick(title),
         )
     }
 }
