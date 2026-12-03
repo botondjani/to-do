@@ -29,6 +29,8 @@ data class Parsed(
     val morningList: Boolean = false,
     /** "…és megjegyzésbe tedd be, hogy XY": XY. */
     val note: String = "",
+    /** "…tedd be a naptárba": its appointment goes into the phone's calendar. */
+    val calendar: Boolean = false,
 ) {
     /** A repeating one still needs [startRepeat] (it knows today). */
     fun toItem(): Item {
@@ -48,6 +50,7 @@ data class Parsed(
             placeId = placeId.takeIf { todo },
             note = note,
             quick = todo && looksQuick(title),
+            inCalendar = appointment && calendar,
         )
     }
 }
@@ -82,6 +85,9 @@ private val leadingFillers = setOf(
 private val pmWords = setOf("délután", "este")
 private val dayPartWords = pmWords + setOf("reggel", "délelőtt", "éjjel")
 /** Only the asking form counts ("és megjegyzésbe tedd be, hogy…", "megjegyzés: …"), not the word in a title. */
+/** "…, tedd be a naptárba", "és írd be a naptárba is": asks for the calendar; not part of the title. */
+private val calendarAsk = Regex("""[,.]?\s*(?:és\s+)?(?:(?:tedd|írd|rakd)\s+(?:be\s+|fel\s+)?)?(?:a\s+)?naptár(?:ba|amba)(?:\s+is)?\b""", RegexOption.IGNORE_CASE)
+
 private val noteTail = Regex("""[,.]?\s*(?:(?:és\s+)?(?:a\s+)?megjegyzés\p{L}*\s+(?:tedd|írd|rakd)\s+(?:be|bele|hozzá)|és\s+(?:a\s+)?megjegyzés\p{L}*|megjegyzés\s*:)\s*,?\s*(?:hogy\s+)?(.*)$""", RegexOption.IGNORE_CASE)
 
 /** Asking for a standing task ("állandó feladat") makes a repeating todo, not a checklist item. */
@@ -128,6 +134,9 @@ fun parse(text: String, categories: List<Category>, now: LocalDateTime, places: 
     val noteMatch = noteTail.find(text)
     if (noteMatch != null && noteMatch.groupValues[1].isNotBlank()) {
         return parse(text.substring(0, noteMatch.range.first), categories, now, places, names).copy(note = noteMatch.groupValues[1].trim().replaceFirstChar { it.uppercase() })
+    }
+    calendarAsk.find(text)?.let { asked ->
+        return parse(text.removeRange(asked.range), categories, now, places, names).copy(calendar = true)
     }
     val raw = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val words = raw.map { it.lowercase().trim(',', '.', '!', '?', ':', ';') }

@@ -187,6 +187,9 @@ fun ItemEditor(
                         },
                         leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) },
                     )
+                    if (item.scheduledAt != null) {
+                        FilterChip(selected = item.inCalendar, onClick = { item = item.copy(inCalendar = !item.inCalendar) }, label = { Text("Naptárba") })
+                    }
                 }
                 // An address or a Google Maps link: opens in Maps.
                 val context = LocalContext.current

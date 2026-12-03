@@ -246,6 +246,16 @@ class GeminiTest {
         assertEquals(true, applyResult(Item(title = "x", rawText = "…"), r.copy(title = "Mama megkérdezése a nyárról", quick = null), categories).quick)
     }
 
+    /** Into the calendar only when asked; an appointment alone stays out. */
+    @Test fun calendarOnlyWhenAsked() {
+        val asked = parseAudioAnswer("""{"transcript":"holnap 4-kor fogorvos, tedd be a naptárba","items":[{"kind":"todo","title":"Fogorvos","scheduled_at":"2026-12-04T16:00","calendar":true}]}""")
+            .items.single().result
+        assertEquals(true, applyResult(Item(title = "Fogorvos", rawText = "…"), asked, categories).inCalendar)
+        assertEquals(false, applyResult(Item(title = "Fogorvos", rawText = "…"), asked.copy(calendar = null), categories).inCalendar)
+        assertEquals(false, applyEdit(Item(title = "Fogorvos", inCalendar = true), asked.copy(calendar = false), categories).inCalendar) // "vedd ki a naptárból"
+        assertEquals(true, applyEdit(Item(title = "Fogorvos", inCalendar = true), asked.copy(calendar = null), categories).inCalendar) // not said: stays
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

@@ -43,6 +43,8 @@ data class AiResult(
     val scheduledAt: LocalDateTime?,
     /** Quick to do (a few minutes, nothing to prepare); null = not said / not sure. */
     val quick: Boolean? = null,
+    /** Into the phone's calendar: true only when asked, false when asked out; null = not said. */
+    val calendar: Boolean? = null,
 )
 
 /** Bad key / model / request: retrying won't help until the settings change. [message] is Gemini's own. */
@@ -76,6 +78,9 @@ private val fieldRules = """
     - A határidő és az időpont KÉT KÜLÖN dolog, lehet mindkettő („péntekig le kell adni, csütörtök 5-kor átnézzük”).
     - deadline_date / deadline_time: határidő („-ig”, „legkésőbb”, „határidő”), vagy ha csak dátum van óra nélkül. „Ma este” = ma 21:00.
     - scheduled_at: konkrét időpont, ha óra szerepel „-ig” nélkül („5-kor”).
+    - calendar: true CSAK ha kifejezetten kérem, hogy kerüljön a naptárba („tedd be a naptárba”, „írd be a naptárba is”);
+      ilyenkor scheduled_at is kell. Ha kérem, hogy vegye ki a naptárból → false. Minden más esetben null: egy időpont
+      vagy határidő magától soha nem kerül a naptárba.
     - Napszak: ha nem mondok „reggel”-t / „hajnal”-t / „délelőtt”-öt, az 1–7 óra délután/este („holnap 6” = 18:00, soha nem
       hajnal 6). 8–11 között a teendőből döntsd el (munka, iskola, orvos inkább délelőtt; vacsora, buli, mozi, hívás este inkább este).
     - quick: MINDEN teendőnél döntsd el: true, ha pár perc alatt, előkészület nélkül megvan. Gyors például: valakit
@@ -105,7 +110,8 @@ private val schema = JSONObject()
             .put("deadline_date", nullable("string").put("description", "YYYY-MM-DD"))
             .put("deadline_time", nullable("string").put("description", "HH:MM"))
             .put("scheduled_at", nullable("string").put("description", "YYYY-MM-DDTHH:MM"))
-            .put("quick", nullable("boolean")),
+            .put("quick", nullable("boolean"))
+            .put("calendar", nullable("boolean")),
     )
     .put("required", JSONArray().put("title"))
 
@@ -136,6 +142,7 @@ private fun parseResult(json: JSONObject): AiResult {
         deadlineTime = str("deadline_time")?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
         scheduledAt = str("scheduled_at")?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
         quick = if (json.has("quick") && !json.isNull("quick")) json.optBoolean("quick") else null,
+        calendar = if (json.has("calendar") && !json.isNull("calendar")) json.optBoolean("calendar") else null,
     )
 }
 
@@ -146,7 +153,7 @@ private fun parseResult(json: JSONObject): AiResult {
 fun applyResult(item: Item, result: AiResult, categories: List<Category>): Item {
     // Gemini may say it's quick (or, if it doesn't say, the verbs may); it never takes away a "Gyors" set by hand.
     val quick = result.quick ?: looksQuick(result.title ?: item.title, item.durationMinutes)
-    var out = item.copy(aiPending = false, quick = item.quick || quick)
+    var out = item.copy(aiPending = false, quick = item.quick || quick, inCalendar = item.inCalendar || result.calendar == true)
     if (out.categoryId == null) {
         categories.firstOrNull { it.name.equals(result.category, ignoreCase = true) }?.let { out = out.copy(categoryId = it.id) }
     }
@@ -229,6 +236,7 @@ fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     findCategory(result.category, categories)?.let { out = out.copy(categoryId = it.id) }
     result.priority?.let { out = out.copy(priority = it) }
     result.quick?.let { out = out.copy(quick = it) } // "ez gyors" / "ez nem gyors"
+    result.calendar?.let { out = out.copy(inCalendar = it) } // "tedd be a naptárba" / "vedd ki a naptárból"
     result.scheduledAt?.let { out = out.copy(scheduledAt = it) }
     result.deadlineDate?.let { out = out.copy(deadlineDate = it, deadlineTime = result.deadlineTime) }
     return out
@@ -418,6 +426,7 @@ private fun dataLists(data: VoiceData, categories: List<Category>, now: LocalDat
             "P${displayedPriority(item, now)}".takeIf { item.type == ItemType.TODO && displayedPriority(item, now) != 3 },
             item.deadlineDate?.let { "határidő $it${item.deadlineTime?.let { t -> " $t" }.orEmpty()}" },
             item.scheduledAt?.let { "időpont $it" },
+            "naptárban".takeIf { item.inCalendar },
             item.durationMinutes?.let { "≈$it perc" },
             item.location?.let { "hely: $it" },
             item.note.takeIf { it.isNotBlank() }?.let { "megjegyzés: ${it.replace("\n", " ").take(80)}" },

@@ -68,6 +68,8 @@ data class Item(
     val audioFile: String? = null,
     /** Done in a few minutes ("pénzt kivenni a perselyből"): a green "Gyors" label; set by Gemini or by hand. */
     @ColumnInfo(defaultValue = "0") val quick: Boolean = false,
+    /** Its appointment goes into the phone's calendar: only when asked ("tedd a naptárba") or ticked in the editor. */
+    @ColumnInfo(defaultValue = "0") val inCalendar: Boolean = false,
 )
 
 /** A saved place for arrival reminders ("Jelenlegi helyem mentése"). */

@@ -40,14 +40,14 @@ object CalendarSync {
         return all.firstOrNull { it.id == chosen }?.id ?: all.firstOrNull { it.primary }?.id ?: all.firstOrNull()?.id
     }
 
-    /** Makes the calendar match the open todos: create/update appointment events, drop ones no longer scheduled. */
+    /** Makes the calendar match the open todos: events only for appointments asked into it, the rest dropped. */
     suspend fun sync(context: Context, items: List<Item>) {
         if (!granted(context)) return
         val app = context.applicationContext as App
         val calendarId = targetCalendar(context) ?: return
         for (item in items) {
             val eventId = item.calendarEventId
-            val start = item.scheduledAt
+            val start = item.scheduledAt?.takeIf { item.inCalendar }
             when {
                 start != null -> {
                     val values = eventValues(item, start, calendarId)

@@ -98,6 +98,17 @@ class ParserTest {
         assertTrue(deadline.scheduledAt == null && deadline.deadlineTime == t(17))
     }
 
+    /** "Tedd be a naptárba": the appointment goes into the calendar, the words not into the title. Otherwise it stays out. */
+    @Test
+    fun calendarOnlyWhenAsked() {
+        val asked = parse("holnap 4-kor fogorvos, tedd be a naptárba", categories, now).toItem()
+        assertEquals("Fogorvos", asked.title)
+        assertTrue(asked.inCalendar && asked.scheduledAt == d(12, 1).atTime(16, 0))
+        assertEquals("Fogorvos", parse("holnap 4-kor fogorvos és írd be a naptárba is", categories, now).toItem().title)
+        assertTrue(!parse("holnap 4-kor fogorvos", categories, now).toItem().inCalendar)
+        assertTrue(!parse("holnap 6-ig számla, tedd be a naptárba", categories, now).toItem().inCalendar) // a deadline is no appointment
+    }
+
     @Test
     fun placeReminders() {
         val places = listOf(io.github.botondjani.todo.data.Place(1, "bolt", 0.0, 0.0), io.github.botondjani.todo.data.Place(2, "iroda", 0.0, 0.0))
