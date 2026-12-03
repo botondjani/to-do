@@ -72,6 +72,10 @@ data class Item(
     @ColumnInfo(defaultValue = "0") val inCalendar: Boolean = false,
 )
 
+/** "Másik napra" / „rakd át holnapra”: an appointment keeps its time, a deadline its time of day; undated gets a deadline. */
+fun Item.movedTo(day: java.time.LocalDate): Item =
+    if (scheduledAt != null) copy(scheduledAt = day.atTime(scheduledAt.toLocalTime())) else copy(deadlineDate = day)
+
 /** A saved place for arrival reminders ("Jelenlegi helyem mentése"). */
 @Entity(tableName = "places")
 data class Place(

@@ -256,6 +256,19 @@ class GeminiTest {
         assertEquals(true, applyEdit(Item(title = "Fogorvos", inCalendar = true), asked.copy(calendar = null), categories).inCalendar) // not said: stays
     }
 
+    /** „Rakd át holnapra”: the day changes, the time stays; a deadline moves, an undated one gets one. */
+    @Test fun moveToAnotherDay() {
+        val r = parseAudioAnswer("""{"transcript":"rakd át holnapra","items":[{"kind":"edit","target_id":1,"move_to":"2026-12-04"}]}""")
+            .items.single().result
+        val tomorrow = LocalDate.of(2026, 12, 4)
+        assertEquals(tomorrow.atTime(16, 0), applyEdit(Item(title = "Fogorvos", scheduledAt = LocalDateTime.of(2026, 12, 3, 16, 0)), r, categories).scheduledAt)
+        val deadline = applyEdit(Item(title = "Számla", deadlineDate = LocalDate.of(2026, 12, 3), deadlineTime = LocalTime.of(18, 0)), r, categories)
+        assertEquals(tomorrow to LocalTime.of(18, 0), deadline.deadlineDate to deadline.deadlineTime)
+        assertEquals(tomorrow, applyEdit(Item(title = "Rendrakás"), r, categories).deadlineDate)
+        // Gemini also giving the same day as a deadline doesn't add one to an appointment.
+        assertNull(applyEdit(Item(title = "Fogorvos", scheduledAt = LocalDateTime.of(2026, 12, 3, 16, 0)), r.copy(deadlineDate = tomorrow), categories).deadlineDate)
+    }
+
     @Test fun knowledgeGoesIntoThePrompt() {
         val p = prompt(Item(title = "x", rawText = "panninak nyomtatás"), categories, now, "Panni a barátnőm.")
         assertTrue(p.contains("Panni a barátnőm.") && p.contains("SOHA nem csupa nagybetű"))

@@ -252,7 +252,13 @@ private suspend fun itemChange(app: App, ai: AiItem, data: VoiceData, categories
                         dao.upsert(after)
                         // "A bevásárláshoz írd fel a tojást": steps added to it.
                         val added = ai.steps.map { Step(id = dao.insert(Step(itemId = after.id, title = it)), itemId = after.id, title = it) }
-                        Change(after.title, if (added.isEmpty()) "Módosítva" else "Lépés hozzáadva: ${added.joinToString(", ") { it.title }}", edited = after) {
+                        // Said, found, but nothing to change: shown, not passed off as done.
+                        val label = when {
+                            added.isNotEmpty() -> "Lépés hozzáadva: ${added.joinToString(", ") { it.title }}"
+                            applied == before && ai.remindAt == null && ai.repeatDays == 0 -> "Nem változott"
+                            else -> "Módosítva"
+                        }
+                        Change(after.title, label, edited = after) {
                             added.forEach { dao.delete(it) }
                             dao.upsert(before)
                         }

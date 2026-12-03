@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ai
 
+import io.github.botondjani.todo.data.movedTo
 import io.github.botondjani.todo.capture.wav
 import io.github.botondjani.todo.data.Category
 import io.github.botondjani.todo.data.ChecklistItem
@@ -45,6 +46,8 @@ data class AiResult(
     val quick: Boolean? = null,
     /** Into the phone's calendar: true only when asked, false when asked out; null = not said. */
     val calendar: Boolean? = null,
+    /** „Rakd át holnapra”: moved to this day, its times kept. */
+    val moveTo: LocalDate? = null,
 )
 
 /** Bad key / model / request: retrying won't help until the settings change. [message] is Gemini's own. */
@@ -111,7 +114,8 @@ private val schema = JSONObject()
             .put("deadline_time", nullable("string").put("description", "HH:MM"))
             .put("scheduled_at", nullable("string").put("description", "YYYY-MM-DDTHH:MM"))
             .put("quick", nullable("boolean"))
-            .put("calendar", nullable("boolean")),
+            .put("calendar", nullable("boolean"))
+            .put("move_to", nullable("string").put("description", "YYYY-MM-DD")),
     )
     .put("required", JSONArray().put("title"))
 
@@ -143,6 +147,7 @@ private fun parseResult(json: JSONObject): AiResult {
         scheduledAt = str("scheduled_at")?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
         quick = if (json.has("quick") && !json.isNull("quick")) json.optBoolean("quick") else null,
         calendar = if (json.has("calendar") && !json.isNull("calendar")) json.optBoolean("calendar") else null,
+        moveTo = str("move_to")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
     )
 }
 
@@ -237,8 +242,10 @@ fun applyEdit(item: Item, result: AiResult, categories: List<Category>): Item {
     result.priority?.let { out = out.copy(priority = it) }
     result.quick?.let { out = out.copy(quick = it) } // "ez gyors" / "ez nem gyors"
     result.calendar?.let { out = out.copy(inCalendar = it) } // "tedd be a naptárba" / "vedd ki a naptárból"
+    result.moveTo?.let { out = out.movedTo(it) }
     result.scheduledAt?.let { out = out.copy(scheduledAt = it) }
-    result.deadlineDate?.let { out = out.copy(deadlineDate = it, deadlineTime = result.deadlineTime) }
+    // Moving already set the day: a bare deadline on that same day would only add a second date.
+    result.deadlineDate?.takeIf { it != result.moveTo }?.let { out = out.copy(deadlineDate = it, deadlineTime = result.deadlineTime) }
     return out
 }
 
@@ -376,6 +383,9 @@ private fun voiceRules(source: String) = """
       „az emailek legyenek ötös prioritásúak / sürgősek” → {"kind":"edit","target_id":7,"target_title":"Emailek kiküldése","priority":5}
       „a számla ráér, legyen kettes” → {"kind":"edit",…,"priority":2}
       „az óratervnek legkésőbb holnap legyen a határideje” → {"kind":"edit",…,"deadline_date":"<holnap>"}
+      „rakd át holnapra”, „tedd át péntekre”, „halaszd el jövő hétre” (másik napra, óra nélkül) →
+        {"kind":"edit",…,"move_to":"<az a nap>"} – deadline_date és scheduled_at ilyenkor null (az órája marad).
+        Új órával („tedd át holnap 5-re”) → scheduled_at, ha időpontja volt, különben deadline_date + deadline_time.
       „ez legyen minden reggel” → {"kind":"edit",…,"repeat_days":[1,2,3,4,5,6,7],"remind_at":"<első alkalom 08:00>"}
     - "done": teendő kész („a számlát befizettem”, „pipáld ki a…”).
     - "delete": teendő vagy ötlet törlése („töröld a fogorvost”, „a futócipő mégse kell”, „vedd ki a listáról”)

@@ -1,5 +1,6 @@
 package io.github.botondjani.todo.ui
 
+import io.github.botondjani.todo.data.movedTo
 import androidx.compose.material.icons.filled.Done
 import io.github.botondjani.todo.notify.withReminder
 import androidx.compose.material.icons.filled.Info
@@ -580,8 +581,7 @@ fun AppRoot(
                         onClick = { editing = it },
                         onDone = ::complete,
                         onMove = { item, day ->
-                            // An appointment keeps its time, a deadline its time of day.
-                            val moved = if (item.scheduledAt != null) item.copy(scheduledAt = day.atTime(item.scheduledAt.toLocalTime())) else item.copy(deadlineDate = day)
+                            val moved = item.movedTo(day)
                             write { upsert(moved.withReminder(item, Instant.now(), java.time.ZoneId.systemDefault())) }
                             message("Áthelyezve: ${dateLabel(day, now.toLocalDate())}")
                         },

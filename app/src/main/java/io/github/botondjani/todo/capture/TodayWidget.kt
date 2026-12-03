@@ -1,5 +1,10 @@
 package io.github.botondjani.todo.capture
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import io.github.botondjani.todo.data.checklistMorning
 import io.github.botondjani.todo.data.reopen
 import io.github.botondjani.todo.data.complete
@@ -117,7 +122,22 @@ private suspend fun load(context: Context): WidgetData {
 }
 
 /** Refresh every widget (data changed). */
+/**
+ * Bumped on every change. While a widget session runs (a while after a tap), Glance only recomposes it and doesn't call
+ * provideGlance again: without this, the second, third… tick showed the data from the first.
+ */
+private val widgetVersion = MutableStateFlow(0)
+
+/** This widget's data, loaded again whenever [updateWidgets] runs. */
+@Composable
+private fun freshData(context: Context, first: WidgetData): WidgetData {
+    val version by widgetVersion.collectAsState()
+    val data by produceState(first, version) { value = load(context) }
+    return data
+}
+
 suspend fun updateWidgets(context: Context) {
+    widgetVersion.update { it + 1 }
     TodayWidget().updateAll(context)
     NextWidget().updateAll(context)
 }
@@ -207,8 +227,8 @@ private fun newIntent(context: Context) = Intent(context, MainActivity::class.ja
 /** Large "Ma": morning checklist, every todo for today (colour by category), today's habits, all tickable. */
 class TodayWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = load(context)
-        provideContent { GlanceTheme(colors = WidgetColors) { Content(context, data) } }
+        val first = load(context)
+        provideContent { GlanceTheme(colors = WidgetColors) { Content(context, freshData(context, first)) } }
     }
 
     @Composable
@@ -295,8 +315,8 @@ class TodayWidget : GlanceAppWidget() {
 /** Narrow "Következő": the most important thing for today, a tick, and the mic. */
 class NextWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = load(context)
-        provideContent { GlanceTheme(colors = WidgetColors) { Content(context, data) } }
+        val first = load(context)
+        provideContent { GlanceTheme(colors = WidgetColors) { Content(context, freshData(context, first)) } }
     }
 
     @Composable
